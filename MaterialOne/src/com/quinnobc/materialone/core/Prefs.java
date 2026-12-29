@@ -15,7 +15,9 @@ public final class Prefs {
     public static final String MEDIA = "media";
     public static final String VOLUME = "volume";
     public static final String POWER = "power";
+    /** Signal, Wi-Fi and the other icons, and their order. */
     public static final String STATUS = "status";
+    public static final String BATTERY = "battery";
     public static final String LOCK = "lock";
     public static final String HOME = "home";
     /** The app drawer, and the search bar under the dock. */

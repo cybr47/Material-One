@@ -118,7 +118,7 @@ final class ResourceHooks {
         for (String name : StatusIcons.twins()) a.add(new Art(s, name, Theme.AUTO, STATUS_TWIN));
         for (String name : StatusIcons.glyphs()) a.add(new Art(s, name, Theme.AUTO, STATUS_GLYPH));
         for (String name : StatusIcons.arrows()) a.add(new Art(s, name, Theme.AUTO, STATUS_ARROW));
-        for (String name : BATTERY_MARKS.keySet()) a.add(new Art(s, name, Theme.AUTO, BATTERY_MARK));
+        for (String name : BATTERY_MARKS.keySet()) a.add(new Art(Prefs.BATTERY, name, Theme.AUTO, BATTERY_MARK));
         for (String name : LOCKS.keySet()) a.add(new Art(Prefs.LOCK, name, Theme.AUTO, LOCK));
         // The plus for adding a page and the news page keep their own signs.
         a.add(new Art(Prefs.HOME, "page_indi", Theme.AUTO, PAGE_DOT));
@@ -246,12 +246,12 @@ final class ResourceHooks {
         for (Art a : art) {
             int id = ids[n++];
             // Other apps can have icons by these names that never see the status bar.
-            if ((a.section.equals(Prefs.STATUS) || a.section.equals(Prefs.LOCK)) && !ShadeHooks.SYSTEMUI.equals(lp.packageName)) continue;
+            if ((a.section.equals(Prefs.STATUS) || a.section.equals(Prefs.BATTERY) || a.section.equals(Prefs.LOCK)) && !ShadeHooks.SYSTEMUI.equals(lp.packageName)) continue;
             if (id == 0 || !on.contains(a.section)) continue;
             // In SystemUI these are Android's already, and they come in other colors.
             if (a.kind == NAV && a.name.startsWith("ic_sysbar_") && !HomeHooks.HOME.equals(lp.packageName)) continue;
             byId.put(id, a);
-            if (a.section.equals(Prefs.STATUS)) status.put(id, a);
+            if (a.section.equals(Prefs.STATUS) || a.section.equals(Prefs.BATTERY)) status.put(id, a);
         }
         if (byId.size() > 0) hookDrawables(lp.packageName, byId);
         Entry.log(lp.processName + ": " + table.size() + " values, " + byId.size() + " drawables"

@@ -78,7 +78,8 @@ final class Parts {
                 .add(Prefs.DRAWER, "App drawer", "A see-through sheet with search on top and suggested apps, for One UI's A to Z list", LAUNCHER)
                 .add(Prefs.HOME_SEARCH, "Search bar under the dock", "Google's search bar as a pill, with the background you pick below", LAUNCHER));
         GROUPS.add(new Group("Status bar, lock screen and navigation", "Signal, battery, PIN pad, animations, back and home buttons", R.drawable.ic_lock)
-                .add(Prefs.STATUS, "Status bar", "Pixel signal, Wi-Fi, battery and icons", PANEL)
+                .add(Prefs.STATUS, "Status bar icons", "Pixel signal, Wi-Fi and the other icons", PANEL)
+                .add(Prefs.BATTERY, "Battery", "A Pixel's, with Google's digits. Turn this off if another module draws the battery", PANEL)
                 .add(Prefs.LOCK, "Lock screen", "Pixel PIN pad, shortcuts and lock icon", PANEL)
                 .add(Prefs.MOTION, "Animations", "Opening and closing apps, home pages, unlocking and the shade", BOTH)
                 .with(Prefs.MOTION, Prefs.SWIPE, "Sideways swipe", "Notifications leave before quick settings come in, and back. Turn this off if another module moves these panels", PANEL)

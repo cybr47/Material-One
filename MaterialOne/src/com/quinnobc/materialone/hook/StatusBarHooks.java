@@ -40,10 +40,11 @@ final class StatusBarHooks {
 
     private StatusBarHooks() {}
 
-    static void hook(ClassLoader loader) {
-        Entry.guard("status bar order", () -> order(loader));
-        Entry.guard("status bar battery", () -> battery(loader));
-        Entry.guard("status bar icons", () -> icons(loader));
+    static void hook(ClassLoader loader, boolean icons, boolean battery) {
+        if (icons) Entry.guard("status bar order", () -> order(loader));
+        if (battery) Entry.guard("status bar battery", () -> battery(loader));
+        else Entry.log("status bar battery: left to One UI");
+        if (icons) Entry.guard("status bar icons", () -> icons(loader));
     }
 
     /** A Pixel has mobile signal, then Wi-Fi, then the battery. */
