@@ -178,7 +178,10 @@ final class IconHooks {
             @Override protected void afterHookedMethod(MethodHookParam param) {
                 String name = (String) param.getResult();
                 if (name == null || !name.contains("|true|") || name.contains(MARK)) return;
-                param.setResult(name + MARK + (rounds ? "" : "-plain") + (ThemedHooks.on() ? ThemedHooks.mark() : ""));
+                boolean themed = ThemedHooks.on();
+                // With neither, the icons are One UI's or an icon pack's, and so is the note. Without the mark, any that were ours get redrawn.
+                if (!rounds && !themed) return;
+                param.setResult(name + MARK + (rounds ? "" : "-plain") + (themed ? ThemedHooks.mark() : ""));
             }
         });
         ThemedHooks.watch(cache);
