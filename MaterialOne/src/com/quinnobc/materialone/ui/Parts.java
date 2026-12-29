@@ -81,6 +81,7 @@ final class Parts {
                 .add(Prefs.STATUS, "Status bar", "Pixel signal, Wi-Fi, battery and icons", PANEL)
                 .add(Prefs.LOCK, "Lock screen", "Pixel PIN pad, shortcuts and lock icon", PANEL)
                 .add(Prefs.MOTION, "Animations", "Opening and closing apps, home pages, unlocking and the shade", BOTH)
+                .with(Prefs.MOTION, Prefs.SWIPE, "Sideways swipe", "Notifications leave before quick settings come in, and back. Turn this off if another module moves these panels", PANEL)
                 .add(Prefs.SLEEP, "Turning the screen off", "It gets dark from the top down. This one needs System Framework ticked in LSPosed, and then a restart of the phone")
                 .add(Prefs.NAV, "Navigation buttons", "Google's triangle, circle and square, in the order from One UI's settings. On the home screen they match light and dark mode", BOTH)
                 .with(Prefs.NAV, Prefs.NAV_COLOR, "Material You colors", "The buttons in your wallpaper's color, for light and for dark mode. Works right away", BOTH)

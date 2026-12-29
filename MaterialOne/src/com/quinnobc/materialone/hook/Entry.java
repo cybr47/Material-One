@@ -28,7 +28,7 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
 public final class Entry implements IXposedHookZygoteInit, IXposedHookLoadPackage {
     static final String PACKAGE = "com.quinnobc.materialone";
-    private static final String[] KEYS = {Prefs.COLORS, Prefs.GLASS, Prefs.SHADE, Prefs.PANEL, Prefs.NOTIFICATIONS, Prefs.MEDIA, Prefs.VOLUME, Prefs.POWER, Prefs.STATUS, Prefs.LOCK, Prefs.HOME, Prefs.DRAWER, Prefs.HOME_SEARCH, Prefs.ICONS, Prefs.GLANCE, Prefs.NAV, Prefs.MOTION, Prefs.SETTINGS, Prefs.FONT, Prefs.SHAPES, Prefs.SWITCHES, Prefs.SLIDERS,
+    private static final String[] KEYS = {Prefs.COLORS, Prefs.GLASS, Prefs.SHADE, Prefs.PANEL, Prefs.NOTIFICATIONS, Prefs.MEDIA, Prefs.VOLUME, Prefs.POWER, Prefs.STATUS, Prefs.LOCK, Prefs.HOME, Prefs.DRAWER, Prefs.HOME_SEARCH, Prefs.ICONS, Prefs.GLANCE, Prefs.NAV, Prefs.MOTION, Prefs.SWIPE, Prefs.SETTINGS, Prefs.FONT, Prefs.SHAPES, Prefs.SWITCHES, Prefs.SLIDERS,
             Prefs.PROGRESS, Prefs.CHECKS, Prefs.DIALOGS, Prefs.MENUS};
 
     private static String modulePath;
@@ -68,6 +68,7 @@ public final class Entry implements IXposedHookZygoteInit, IXposedHookLoadPackag
         if (!home && !ShadeHooks.SYSTEMUI.equals(lp.packageName)) on.remove(Prefs.GLANCE);
         if (!home && !ShadeHooks.SYSTEMUI.equals(lp.packageName)) on.remove(Prefs.NAV);
         if (!home && !ShadeHooks.SYSTEMUI.equals(lp.packageName)) on.remove(Prefs.MOTION);
+        if (!on.contains(Prefs.MOTION)) on.remove(Prefs.SWIPE);
         if (!SettingsHooks.SETTINGS.equals(lp.packageName)) on.remove(Prefs.SETTINGS);
         if (on.isEmpty()) {
             idle(lp, Status.OFF, edits);
@@ -112,7 +113,7 @@ public final class Entry implements IXposedHookZygoteInit, IXposedHookLoadPackag
             if (on.contains(Prefs.POWER) && ShadeHooks.SYSTEMUI.equals(lp.processName)) PowerHooks.hook(lp.classLoader);
             if (on.contains(Prefs.STATUS) && ShadeHooks.SYSTEMUI.equals(lp.processName)) StatusBarHooks.hook(lp.classLoader);
             if (on.contains(Prefs.LOCK) && ShadeHooks.SYSTEMUI.equals(lp.processName)) LockHooks.hook(lp.classLoader);
-            if (on.contains(Prefs.MOTION) && ShadeHooks.SYSTEMUI.equals(lp.processName)) ShadeMotion.hook(lp.classLoader);
+            if (on.contains(Prefs.MOTION) && ShadeHooks.SYSTEMUI.equals(lp.processName)) ShadeMotion.hook(lp.classLoader, on.contains(Prefs.SWIPE));
             if (on.contains(Prefs.HOME)) HomeHooks.hook(lp.classLoader);
             if (on.contains(Prefs.MOTION) && home) MotionHooks.hook(lp.classLoader);
             if (on.contains(Prefs.DRAWER)) DrawerHooks.hook(lp.classLoader);

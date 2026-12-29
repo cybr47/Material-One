@@ -44,7 +44,7 @@ final class ShadeMotion {
 
     private ShadeMotion() {}
 
-    static void hook(ClassLoader loader) {
+    static void hook(ClassLoader loader, boolean sideways) {
         Entry.guard("shade movement", () -> {
             Class<?> open = XposedHelpers.findClass(ANIMATOR + "LegacyQsOpenAnimator", loader);
             Class<?> view = XposedHelpers.findClass(ANIMATOR + "QSAnimView", loader), kinds = XposedHelpers.findClass(ANIMATOR + "QSAnimViewProvider$ViewType", loader);
@@ -100,7 +100,8 @@ final class ShadeMotion {
         });
         Entry.guard("shade focus", () -> focus(loader));
         Entry.guard("notifications coming in", () -> cards(loader));
-        Entry.guard("side swipe", () -> SideSwipe.hook(loader));
+        if (sideways) Entry.guard("side swipe", () -> SideSwipe.hook(loader));
+        else Entry.log("side swipe: left to One UI");
         Entry.guard("lock screen light", () -> {
             Class<?> scrim = XposedHelpers.findClass(BAR + "LightRevealScrim", loader), lift = XposedHelpers.findClass(BAR + "LiftReveal", loader);
             Field effect = XposedHelpers.findField(lift, "INSTANCE");

@@ -35,6 +35,8 @@ public final class Prefs {
     public static final String NAV_HOME = "nav_home_stand_out";
     /** Opening and closing apps, home pages, unlocking and the shade. */
     public static final String MOTION = "motion";
+    /** A choice inside Motion: from notifications to quick settings and back. Another module may move those panels itself. */
+    public static final String SWIPE = "side_swipe";
     /** The screen going dark. The only one that needs System Framework in LSPosed. */
     public static final String SLEEP = "sleep";
     /** The Settings app's own look. */
