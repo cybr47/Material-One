@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.quinnobc.materialone" android:versionCode="39" android:versionName="0.32">
+    <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="37" />
+    <!-- So only this app can ask the hooked ones how they are. See hook/Link.java. -->
+    <permission android:name="com.quinnobc.materialone.permission.STATUS" android:protectionLevel="signature" />
+    <uses-permission android:name="com.quinnobc.materialone.permission.STATUS" />
+    <queries>
+        <package android:name="com.android.systemui" />
+        <package android:name="com.android.settings" />
+        <package android:name="com.sec.android.app.launcher" />
+    </queries>
+    <application android:label="Material One" android:icon="@mipmap/ic_launcher"
+        android:theme="@style/App" android:allowBackup="false" android:enableOnBackInvokedCallback="true">
+        <activity android:name=".ui.MainActivity" android:exported="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="de.robv.android.xposed.category.MODULE_SETTINGS" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".ui.PartsActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout" />
+        <!-- One UI Home opens it when At a Glance is held. -->
+        <activity android:name=".ui.GlanceActivity" android:exported="true" android:permission="android.permission.BIND_APPWIDGET"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout" />
+        <!-- Checks who's asking by itself; see the class. -->
+        <provider android:name=".glance.GlanceProvider" android:authorities="com.quinnobc.materialone.glance" android:exported="true" />
+        <meta-data android:name="xposedmodule" android:value="true" />
+        <meta-data android:name="xposeddescription" android:value="Pixel's Material 3 look for One UI. By Quinn O'Brien-Curcie (Instagram @quinnobriencurcie, Telegram @QuinnOBC)" />
+        <meta-data android:name="xposedminversion" android:value="93" />
+        <meta-data android:name="xposedsharedprefs" android:value="true" />
+        <meta-data android:name="xposedscope" android:resource="@array/scope" />
+    </application>
+</manifest>
