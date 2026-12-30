@@ -21,7 +21,6 @@ import com.quinnobc.materialone.core.Overrides;
 import com.quinnobc.materialone.core.Palette;
 import com.quinnobc.materialone.core.Role;
 import com.quinnobc.materialone.draw.BigSlider;
-import com.quinnobc.materialone.draw.Sun;
 import com.quinnobc.materialone.draw.TileShape;
 
 import java.lang.reflect.Field;
@@ -32,6 +31,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 
 import de.robv.android.xposed.XC_MethodHook;
@@ -74,7 +74,7 @@ final class PanelHooks {
         Entry.guard("quick panel tiles", () -> tiles(loader, new Compose(loader), new Fade(loader)));
         PanelSizes.hook(loader);
         Entry.guard("quick panel bars", () -> bars(loader, new Compose(loader), new Ink(loader)));
-        Entry.guard("quick panel bar icon", () -> barIcon(loader, new Compose(loader)));
+        Entry.guard("quick panel bar icon", () -> barIcon(loader));
         Entry.guard("quick panel volume icon", () -> VolumeIcon.hook(loader, new Compose(loader), BARS));
         Entry.guard("quick panel header", () -> header(loader, new Compose(loader)));
         Entry.guard("quick panel scrolling", () -> clearHeader(loader));
@@ -152,7 +152,7 @@ final class PanelHooks {
         XposedBridge.hookAllConstructors(XposedHelpers.findClass(UI + "qs.bar.BrightnessVolumeRoundedView", loader), new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam param) { XposedHelpers.setIntField(param.thisObject, "mRadius", 0); }
         });
-        // One UI's sun is an animation at the start of the bar. Google's is at the other end, and drawn with the bar.
+        // One UI's sun is an animation. The new bar draws the same one, so that it can make room for the handle.
         XposedHelpers.findAndHookMethod(UI + "settings.brightness.BrightnessAnimationIcon", loader, "init", Context.class, new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam param) {
                 Entry.guard("brightness icon", () -> {
@@ -172,6 +172,9 @@ final class PanelHooks {
     /** One UI's own sun is painted with this, so nothing of it is left and everything around it goes on as before. */
     private static final ColorFilter NOTHING = new PorterDuffColorFilter(0, PorterDuff.Mode.SRC_IN);
 
+    /** How far the sun is from the start of the bar on One UI, in dp: in the small header, and in the full panel on a lying and a standing bar. */
+    private static final float COMPACT_SIDE = 6, SIDE = 12, FOOT = 6;
+
     /** The sun on the filled part. */
     private static int sunInk(Resources res) { return color(res, "animated_brightness_sun_icon_color") | 0xFF000000; }
 
@@ -179,12 +182,10 @@ final class PanelHooks {
         Resources res = bar.getResources();
         int range = bar.getMax() - bar.getMin();
         float f = range > 0 ? (bar.getProgress() - bar.getMin()) / (float) range : 0;
-        Sun sun = (Sun) XposedHelpers.getAdditionalInstanceField(bar, "materialone_sun");
-        if (sun == null) XposedHelpers.setAdditionalInstanceField(bar, "materialone_sun", sun = new Sun(bar::postInvalidateOnAnimation));
         BigSlider.brightness(canvas, bar.getWidth(), bar.getHeight(), f, false, bar.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL,
-                fill(res), track(res), handle(res), sunInk(res), offInk(res), res.getDisplayMetrics().density, sun, 0);
+                fill(res), track(res), handle(res), sunInk(res), offInk(res), res.getDisplayMetrics().density, COMPACT_SIDE);
 
-        // Three dots lie over the end of the bar, where the sun is now. Nobody sees them any more, but a tap there still opens the same page.
+        // Three dots lie over the end of the bar. Nobody sees them any more, but a tap there still opens the same page.
         ImageView dots = dots(bar);
         if (dots != null && dots.getImageAlpha() != 0) dots.post(() -> dots.setImageAlpha(0));
     }
@@ -701,12 +702,12 @@ final class PanelHooks {
                     Resources res = resources();
                     float w = Float.intBitsToFloat((int) (size >> 32)), h = Float.intBitsToFloat((int) size), dp = (Float) pen.density.invoke(scope);
                     boolean vertical = (Boolean) param.args[2], rtl = "Rtl".equals(((Enum<?>) param.args[3]).name());
-                    Bright bright = BRIGHT.get(param.args[1]);
-                    VolumeIcon volume = bright == null ? VolumeIcon.of(param.args[1]) : null;
+                    boolean bright = BRIGHT.contains(param.args[1]);
+                    VolumeIcon volume = bright ? null : VolumeIcon.of(param.args[1]);
                     if (volume != null) volume.level(w, h, progress, vertical, rtl, offInk(res), dp);
-                    if (bright == null) BigSlider.draw(pen.canvas(scope), w, h, progress, vertical, rtl, fill(res), track(res), handle(res), dp, volume != null);
+                    if (!bright) BigSlider.draw(pen.canvas(scope), w, h, progress, vertical, rtl, fill(res), track(res), handle(res), dp, volume != null);
                     else BigSlider.brightness(pen.canvas(scope), w, h, progress, vertical, rtl, fill(res), track(res), handle(res), sunInk(res), offInk(res), dp,
-                            bright.sun(), bright.keep(compose, vertical, dp));
+                            vertical ? FOOT : SIDE);
                     param.setResult(null);
                     if (!loggedBar) Entry.log("quick panel bars on screen");
                     loggedBar = true;
@@ -728,65 +729,23 @@ final class PanelHooks {
         });
     }
 
-    /** A brightness bar in the full panel, known by the function it gets its level from. */
-    private static final class Bright {
-        private final Object percent;
-        /** A number for Compose to watch: whatever draws with it is drawn again when it changes. */
-        private final Object tick;
-        private final Method read, write;
-        private final Sun sun = new Sun(this::again);
-        private boolean asked;
-        private int count;
-
-        Bright(Object percent, Class<?> states) throws ReflectiveOperationException {
-            this.percent = percent;
-            tick = Calls.find(states, "mutableFloatStateOf", float.class).invoke(null, 0f);
-            read = Calls.find(tick.getClass(), "getFloatValue");
-            write = Calls.find(tick.getClass(), "setFloatValue", float.class);
-        }
-
-        Sun sun() throws ReflectiveOperationException {
-            read.invoke(tick);
-            return sun;
-        }
-
-        private void again() {
-            if (asked) return;
-            asked = true;
-            android.view.Choreographer.getInstance().postFrameCallback(time -> Entry.guardOnce("quick panel bar icon", () -> {
-                asked = false;
-                write.invoke(tick, (float) (++count % 1000));
-            }));
-        }
-
-        /** With One UI's "Show percentage" on, the number is at the end of the bar. */
-        float keep(Compose compose, boolean vertical, float dp) throws ReflectiveOperationException {
-            return percent != null && Boolean.TRUE.equals(compose.read(percent)) ? (vertical ? 22 : 32) * dp : 0;
-        }
-    }
-
-    private static final Map<Object, Bright> BRIGHT = Collections.synchronizedMap(new WeakHashMap<>());
+    /** The brightness bars in the full panel, known by the function each gets its level from. */
+    private static final Set<Object> BRIGHT = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static boolean withSun, barText, square;
-    private static Object sunPercent;
 
-    private static void barIcon(ClassLoader loader, Compose compose) throws ReflectiveOperationException {
+    private static void barIcon(ClassLoader loader) throws ReflectiveOperationException {
         // Every bar with an icon is put together here. The brightness bar's icon is an animation, the volume bar's isn't.
-        Class<?> animation = XposedHelpers.findClass("com.airbnb.lottie.LottieComposition", loader), states = XposedHelpers.findClass("androidx.compose.runtime.PrimitiveSnapshotStateKt", loader);
+        Class<?> animation = XposedHelpers.findClass("com.airbnb.lottie.LottieComposition", loader), grid = XposedHelpers.findClass(QP + "base.spannablegrid.SpannableGridTileScope", loader);
         List<Class<?>> made = lambdas(loader, TILES + "IconProgressBarKt", "Function3", animation);
         if (made.isEmpty()) throw new NoClassDefFoundError("bar with an icon");
         for (Class<?> body : made) {
-            Field picture = null;
-            for (Field f : body.getDeclaredFields()) if (f.getType() == animation) picture = f;
-            Field moving = picture, percent = XposedHelpers.findFieldIfExists(body, "f$18"), place = XposedHelpers.findFieldIfExists(body, "f$9");
-            moving.setAccessible(true);
             Calls.hook(body, "invoke", new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam param) {
                     Entry.guardOnce("quick panel bar icon", () -> {
-                        withSun = moving.get(param.thisObject) != null;
-                        sunPercent = percent != null && compose.state.isAssignableFrom(percent.getType()) ? percent.get(param.thisObject) : null;
+                        withSun = field(param.thisObject, animation) != null;
                         barText = true;
                         // A square has no empty part, only a paler one.
-                        Object tile = place == null ? null : place.get(param.thisObject);
+                        Object tile = field(param.thisObject, grid);
                         square = tile != null && XposedHelpers.getLongField(tile, "spanSize") == (1L << 32 | 1);
                     });
                 }
@@ -795,8 +754,7 @@ final class PanelHooks {
         }
         Calls.hook(XposedHelpers.findClass(BARS, loader), "BidirectionalBar-Ld4roP0", new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
-                if (!withSun || BRIGHT.containsKey(param.args[1])) return;
-                Entry.guardOnce("quick panel bar icon", () -> BRIGHT.put(param.args[1], new Bright(sunPercent, states)));
+                if (withSun) BRIGHT.add(param.args[1]);
             }
         });
         // The number is black, which is hard to read on a dark bar. It's at the far end, so it's on the empty part until the bar is nearly full.
@@ -816,7 +774,7 @@ final class PanelHooks {
                 }
             });
         }
-        // One UI's own icon stays where it is and gets no color at all.
+        // One UI's own icon stays where it is and gets no color at all. The bar draws the same one.
         Class<?> bright = XposedHelpers.findClass(TILES + "BrightBarKt", loader);
         for (Method m : bright.getDeclaredMethods()) if (m.getName().startsWith("rememberColorFilterProperty")) ShadeHooks.unInline(bright, m.getName());
         Calls.hook(XposedHelpers.findClass("com.airbnb.lottie.compose.LottieDynamicPropertiesKt", loader), "rememberLottieDynamicProperty", new XC_MethodHook() {

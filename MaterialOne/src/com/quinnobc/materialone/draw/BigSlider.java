@@ -8,8 +8,8 @@ import com.quinnobc.materialone.core.Palette;
 
 /**
  * Pixel's slider: a thick track cut in two by a tall handle. A bar with a fixed icon at the start of the filled part never lets that
- * part get shorter than the icon needs. A "free" one has its icon elsewhere, or one that moves, and its handle goes all the way. The
- * brightness bar is one of those: its {@link Sun} is at the other end.
+ * part get shorter than the icon needs. A "free" one has an icon that moves out of the way, and its handle goes all the way. The brightness
+ * bar is one of those, and draws its own {@link Sun}.
  */
 public final class BigSlider {
     private static final Paint PAINT = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -44,25 +44,13 @@ public final class BigSlider {
         draw(canvas, width, height, fraction, vertical, reversed, fill, track, handle, dp, 0, free);
     }
 
-    private static final Sun.Bar BAR = new Sun.Bar();
-
-    /** The brightness bar. {@code keep} is taken at the far end by something else. */
+    /** The brightness bar. {@code side} is how far from the start its sun is, in dp. */
     public static void brightness(Canvas canvas, float width, float height, float fraction, boolean vertical, boolean reversed,
-            int fill, int track, int handle, int onFill, int onTrack, float dp, Sun sun, float keep) {
+            int fill, int track, int handle, int onFill, int onTrack, float dp, float side) {
         draw(canvas, width, height, fraction, vertical, reversed, fill, track, handle, dp, 0, true);
-        BAR.width = width;
-        BAR.height = height;
-        BAR.vertical = vertical;
-        BAR.reversed = reversed && !vertical;
-        BAR.onFill = onFill;
-        BAR.onTrack = onTrack;
         float length = vertical ? height : width, thickness = vertical ? width : height;
-        if (square(length, thickness)) {
-            if (keep == 0) Sun.middle(canvas, BAR, fraction);
-            return;
-        }
-        float x = handle(length, thickness, fraction, dp, true), away = (HANDLE / 2 + GAP) * dp;
-        sun.draw(canvas, BAR, body(thickness), x - away, x + away, length - keep, fraction);
+        if (square(length, thickness)) Sun.middle(canvas, width, height, fraction, onFill, dp);
+        else Sun.draw(canvas, width, height, vertical, reversed, filled(length, thickness, fraction, dp, true), side * dp, fraction, onFill, onTrack, dp);
     }
 
     /** Google's 40dp track in a 52dp handle. */
