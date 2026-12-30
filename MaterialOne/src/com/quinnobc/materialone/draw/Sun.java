@@ -3,6 +3,8 @@ package com.quinnobc.materialone.draw;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 
+import com.quinnobc.materialone.core.Palette;
+
 /**
  * One UI's sun on the brightness bar: a disc with eight rays that get longer and thicker with the level. The numbers are those of its
  * animation, brightness_icon_85. It's at the start of the bar while the filled part has room for it, and below that just past the handle.
@@ -11,6 +13,8 @@ final class Sun {
     /** The animation's box, and how big One UI shows that, in dp. */
     private static final float BOX = 160, SIZE = 32;
     private static final float DISC = 23, INNER = 37.5f, RAY = 8, THIN = 6, THICK = 8, SHRUNK = 0.9f;
+    /** One UI draws the icon on the volume bar at this strength. */
+    private static final float INK = 0.85f;
 
     private static final Paint PAINT = new Paint(Paint.ANTI_ALIAS_FLAG);
     static {
@@ -35,7 +39,7 @@ final class Sun {
         int save = canvas.save();
         canvas.translate(x, y);
         canvas.scale(size / BOX, size / BOX);
-        PAINT.setColor(color);
+        PAINT.setColor(Palette.alpha(color, INK));
         canvas.drawCircle(0, 0, DISC, PAINT);
         canvas.scale(SHRUNK + (1 - SHRUNK) * grown, SHRUNK + (1 - SHRUNK) * grown);
         PAINT.setStrokeWidth(THIN + (THICK - THIN) * grown);
