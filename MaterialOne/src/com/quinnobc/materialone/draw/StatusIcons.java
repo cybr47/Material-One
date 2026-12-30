@@ -7,6 +7,8 @@ import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.DrawableWrapper;
 
+import com.quinnobc.materialone.core.IconSize;
+
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -128,17 +130,17 @@ public final class StatusIcons {
         Drawable art = res.getDrawable(id, null);
         if (art == null || art.getIntrinsicWidth() <= 0) return null;
         // Room on the left and right in dp, so neighbours end up about 4dp apart, as on a Pixel.
-        if (google.startsWith("ic_mobile_")) return new Framed(res, art.mutate(), 1.5f, 2, HEIGHT);
+        if (google.startsWith("ic_mobile_")) return new Framed(res, art.mutate(), 1.5f, 2, HEIGHT).sized(IconSize.SIGNAL);
         // The label's own slot already adds 2dp after it.
         if (!google.startsWith("ic_wifi_")) {
             // Google keeps these for 12sp of height and lets the view shrink the taller ones; One UI's view doesn't.
             float dp = res.getDisplayMetrics().density, w = art.getIntrinsicWidth() / dp, h = art.getIntrinsicHeight() / dp;
             float fit = Math.min(1, LABEL / h);
-            return new Framed(res, art.mutate(), 2, 0, HEIGHT, w * fit, h * fit, -1);
+            return new Framed(res, art.mutate(), 2, 0, HEIGHT, w * fit, h * fit, -1).sized(IconSize.LABEL);
         }
-        if (!google.endsWith("_error")) return new Framed(res, art.mutate(), 2, 1, HEIGHT);
+        if (!google.endsWith("_error")) return new Framed(res, art.mutate(), 2, 1, HEIGHT).sized(IconSize.WIFI);
         // Google made this one bigger, to fit the exclamation mark. Draw it so the arcs match the plain icon's.
-        return new Framed(res, art.mutate(), 2, 0, HEIGHT, WIFI_UNIT * 18.1f, WIFI_UNIT * 13.5f, (HEIGHT - WIFI_UNIT * 12) / 2);
+        return new Framed(res, art.mutate(), 2, 0, HEIGHT, WIFI_UNIT * 18.1f, WIFI_UNIT * 13.5f, (HEIGHT - WIFI_UNIT * 12) / 2).sized(IconSize.WIFI);
     }
 
     /** A Material Symbol at Google's 15dp, trimmed to its ink so narrow ones don't leave a hole in the row. */
@@ -146,8 +148,20 @@ public final class StatusIcons {
         Path path = parse(GLYPHS.get(name));
         RectF ink = new RectF();
         path.computeBounds(ink, true);
-        return new Framed(res, path, ink, 15 / 960f, 2, HEIGHT);
+        return new Framed(res, path, ink, 15 / 960f, 2, HEIGHT).sized(size(name));
     }
+
+    /** Parts of One UI's names, and whose size they follow. */
+    private static final Object[][] SIZES = {{"ringer", IconSize.RINGER}, {"bluetooth", IconSize.BLUETOOTH}, {"alarm", IconSize.ALARM}, {"disturb", IconSize.DND}, {"dnd", IconSize.DND},
+            {"location", IconSize.LOCATION}, {"airplane", IconSize.AIRPLANE}, {"hotspot", IconSize.HOTSPOT}, {"vpn", IconSize.VPN}, {"saver", IconSize.SAVER}, {"headset", IconSize.HEADSET}};
+
+    private static int size(String name) {
+        for (Object[] each : SIZES) if (name.contains((String) each[0])) return (Integer) each[1];
+        return IconSize.ALL;
+    }
+
+    /** Puts new sizes to work on the icons that are already there. */
+    public static void resize() { Framed.resize(); }
 
     /** What a bell looks like, by the end of its name in One UI's volume panel. */
     public static final String RINGS = "mtrl", VIBRATES = "vibrate_mtrl", MUTED = "mute_mtrl";
@@ -156,7 +170,7 @@ public final class StatusIcons {
     public static Drawable bell(Resources res, String which, String packageName, float size) { return bell(res, which, packageName, size, 0, 0, size); }
 
     @SuppressLint("DiscouragedApi")
-    private static Drawable bell(Resources res, String which, String packageName, float size, float left, float right, float height) {
+    private static Framed bell(Resources res, String which, String packageName, float size, float left, float right, float height) {
         int id = res.getIdentifier("tw_ic_audio_noti_" + which, "drawable", packageName);
         Drawable art = id == 0 ? null : res.getDrawable(id, null);
         if (art == null) return null;
@@ -169,8 +183,8 @@ public final class StatusIcons {
     public static Drawable ringer(Resources res, String name, String packageName) {
         boolean muted = name.endsWith("silent");
         float unit = BELL / 24, left = muted ? 4 : 2.15f, right = muted ? 19.86f : 21.8f;
-        Drawable bell = bell(res, muted ? MUTED : VIBRATES, packageName, BELL, 2 - left * unit, 2 - (24 - right) * unit, HEIGHT);
-        return bell != null ? bell : glyph(res, name);
+        Framed bell = bell(res, muted ? MUTED : VIBRATES, packageName, BELL, 2 - left * unit, 2 - (24 - right) * unit, HEIGHT);
+        return bell != null ? bell.ink(left, right, 18).sized(IconSize.RINGER) : glyph(res, name);
     }
 
     /** A pixel wide and empty, so the icon it used to sit on decides the size. */

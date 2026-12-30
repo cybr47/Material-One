@@ -9,6 +9,7 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
 import android.widget.ImageView;
 
+import com.quinnobc.materialone.core.IconSize;
 import com.quinnobc.materialone.draw.BatteryPill;
 import com.quinnobc.materialone.draw.StatusIcons;
 
@@ -141,8 +142,25 @@ final class StatusBarHooks {
                 Object s = param.thisObject;
                 // Without the pill there's only a number, which is a choice made in Samsung's settings.
                 if (!pilled.getBoolean(s)) return;
-                total.setInt(s, BatteryPill.width(tall.getInt(s), marked.getBoolean(s) && !warning.getBoolean(s)));
+                total.setInt(s, BatteryPill.width(size(tall.getInt(s)), marked.getBoolean(s) && !warning.getBoolean(s)));
             }
+        });
+        // One UI holds on to a state until the battery has something new to say. A size set in the app shouldn't have to wait for that.
+        Entry.guard("status bar battery size", () -> {
+            Class<?> policy = XposedHelpers.findClass("com.android.systemui.battery.SamsungBatteryMeasurePolicy", loader);
+            Field held = field(policy, "state");
+            java.lang.reflect.Method make = Calls.find(XposedHelpers.findClass("androidx.compose.runtime.SnapshotStateKt", loader), "mutableStateOf$default", Object.class);
+            Calls.hook(policy, "measure-3p2s80s", new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    Entry.guardOnce("status bar battery size", () -> {
+                        // Reading it here is what makes Compose measure again once it changes.
+                        if (resized == null) resized = make.invoke(null, 0);
+                        XposedHelpers.callMethod(resized, "getValue");
+                        Object s = held.get(param.thisObject);
+                        if (pilled.getBoolean(s)) total.setInt(s, BatteryPill.width(size(tall.getInt(s)), marked.getBoolean(s) && !warning.getBoolean(s)));
+                    });
+                }
+            });
         });
         Calls.hook(painter, "invoke", new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
@@ -151,7 +169,12 @@ final class StatusBarHooks {
                 BatteryPill.Sign sign = warning.getBoolean(s) || !marked.getBoolean(s) ? BatteryPill.Sign.NONE : BatteryPill.read(bitmap(PanelHooks.field(param.thisObject, image)));
                 // White at 60% on a dark bar, black at 40% on a light one.
                 boolean white = (frame.getInt(s) & 0xFF) > 0x7F;
-                google.draw(canvas(param.args[0]), tall.getInt(s), level.getInt(s), full.getBoolean(s), white, rtl.getBoolean(s), sign);
+                Canvas canvas = canvas(param.args[0]);
+                float size = size(tall.getInt(s));
+                int save = canvas.save();
+                canvas.translate(0, (tall.getInt(s) - size) / 2);
+                google.draw(canvas, size, level.getInt(s), full.getBoolean(s), white, rtl.getBoolean(s), sign);
+                canvas.restoreToCount(save);
                 param.setResult(unit);
                 if (loggedBattery) return;
                 loggedBattery = true;
@@ -159,6 +182,18 @@ final class StatusBarHooks {
             }
         });
         pill = google;
+    }
+
+    /** Something for Compose to notice: a number that goes up whenever the sizes change. */
+    private static Object resized;
+    private static int times;
+
+    private static float size(int tall) { return IconSize.fit(IconSize.BATTERY, tall, Resources.getSystem().getDisplayMetrics().density); }
+
+    /** New sizes from the app. */
+    static void resize() {
+        StatusIcons.resize();
+        if (resized != null) XposedHelpers.callMethod(resized, "setValue", ++times);
     }
 
     private static Field field(Class<?> owner, String name) throws NoSuchFieldException {

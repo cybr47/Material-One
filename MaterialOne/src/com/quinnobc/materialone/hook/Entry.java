@@ -7,6 +7,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 
+import com.quinnobc.materialone.core.IconSize;
 import com.quinnobc.materialone.core.Overrides;
 import com.quinnobc.materialone.core.Palette;
 import com.quinnobc.materialone.core.Prefs;
@@ -83,6 +84,7 @@ public final class Entry implements IXposedHookZygoteInit, IXposedHookLoadPackag
         HomeBars.standOut = prefs.getBoolean(Prefs.NAV_HOME, Prefs.startsOn(Prefs.NAV_HOME));
         NavMark.colored = prefs.getBoolean(Prefs.NAV_COLOR, Prefs.startsOn(Prefs.NAV_COLOR));
         SearchHooks.style = prefs.getInt(Prefs.SEARCH_STYLE, Prefs.SEARCH_PALETTE);
+        if (ShadeHooks.SYSTEMUI.equals(lp.packageName)) IconSize.load(key -> prefs.getInt(key, 0));
         HomeHooks.everyFolder = prefs.getBoolean(Prefs.ALL_FOLDERS, Prefs.startsOn(Prefs.ALL_FOLDERS));
 
         SafetyStop stop = new SafetyStop(lp, prefs.getInt(Prefs.RETRY, 0));

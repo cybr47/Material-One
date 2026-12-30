@@ -10,12 +10,14 @@ import android.view.View;
 import android.widget.CheckBox;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.ProgressBar;
 import android.widget.RadioButton;
 import android.widget.TextView;
 
 import com.quinnobc.materialone.R;
 import com.quinnobc.materialone.core.Glance;
+import com.quinnobc.materialone.core.IconSize;
 import com.quinnobc.materialone.core.Prefs;
 import com.quinnobc.materialone.core.Role;
 import com.quinnobc.materialone.draw.Check;
@@ -27,6 +29,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
+import java.util.function.IntConsumer;
 
 /** One group of switches, or the troubleshooting page. */
 public final class PartsActivity extends Page {
@@ -64,6 +68,7 @@ public final class PartsActivity extends Page {
             boolean usable = master && (part.needs == null || prefs.getBoolean(part.needs, true));
             rows.add(toggle(part.key, part.title, part.summary, usable, Role.ON_SURFACE, Role.ON_SURFACE_VARIANT));
             if (part.key.equals(Prefs.SHADE)) rows.add(strength(master && prefs.getBoolean(Prefs.SHADE, true)));
+            if (part.key.equals(Prefs.BATTERY)) rows.add(sizes(master && (prefs.getBoolean(Prefs.STATUS, true) || prefs.getBoolean(Prefs.BATTERY, true))));
             if (part.key.equals(Prefs.HOME_SEARCH)) rows.add(search(usable && prefs.getBoolean(Prefs.HOME_SEARCH, true)));
             if (part.key.equals(Prefs.GLANCE)) rows.add(glance(usable && prefs.getBoolean(Prefs.GLANCE, true)));
         }
@@ -163,6 +168,82 @@ public final class PartsActivity extends Page {
         return row;
     }
 
+    /** Which icon the slider is for. Stays while the page is open. */
+    private int sizing = IconSize.ALL;
+
+    /** A menu with every status bar icon, and a slider for the one that's picked. */
+    private View sizes(boolean usable) {
+        LinearLayout row = row();
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setGravity(Gravity.START);
+        row.addView(text("Status bar icon size", 16, 500, Role.ON_SURFACE));
+        row.addView(text("For all icons at once, or for one of them on top of that. Works right away", 14, 400, Role.ON_SURFACE_VARIANT), margins(0, 2, 0, 12));
+
+        TextView label = text("", 14, 500, Role.ON_SURFACE);
+        label.setGravity(Gravity.END);
+        TextView[] pick = new TextView[1];
+        SliderView[] slider = new SliderView[1];
+        Runnable show = () -> {
+            int size = size(sizing);
+            pick[0].setText(IconSize.NAMES[sizing] + "  ▾");
+            label.setText(worded(size));
+            slider[0].show((size + IconSize.MOST) / (2f * IconSize.MOST));
+            slider[0].setContentDescription("Size of " + IconSize.NAMES[sizing]);
+            slider[0].setStateDescription(worded(size));
+        };
+        IntConsumer save = size -> {
+            prefs.edit().putInt(IconSize.key(sizing), Math.max(-IconSize.MOST, Math.min(IconSize.MOST, size))).apply();
+            show.run();
+            changed(IconSize.key(sizing));
+        };
+        slider[0] = new SliderView(this, 0.5f, f -> label.setText(worded(tenths(f))), f -> save.accept(tenths(f)));
+        pick[0] = button("", false, () -> {
+            PopupMenu menu = new PopupMenu(this, pick[0]);
+            for (int i = 0; i < IconSize.NAMES.length; i++) {
+                int size = size(i);
+                menu.getMenu().add(0, i, i, IconSize.NAMES[i] + (size == 0 ? "" : "  ·  " + worded(size)));
+            }
+            menu.setOnMenuItemClickListener(item -> {
+                sizing = item.getItemId();
+                show.run();
+                return true;
+            });
+            menu.show();
+        });
+
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.addView(pick[0]);
+        top.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(top, new LinearLayout.LayoutParams(-1, -2));
+        row.addView(slider[0], margins(0, 8, 0, 8));
+
+        // A tenth is less than a finger can do on the slider.
+        LinearLayout steps = new LinearLayout(this);
+        TextView less = button("− 0.1", false, () -> save.accept(size(sizing) - 1)), more = button("+ 0.1", false, () -> save.accept(size(sizing) + 1)),
+                back = button("Reset", false, () -> save.accept(0));
+        less.setContentDescription("Smaller by 0.1 dp");
+        more.setContentDescription("Bigger by 0.1 dp");
+        for (TextView each : new TextView[]{less, more, back}) {
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
+            if (each != less) p.setMarginStart(dp(8));
+            steps.addView(each, p);
+        }
+        row.addView(steps, new LinearLayout.LayoutParams(-1, -2));
+        show.run();
+        if (!usable) {
+            row.setAlpha(0.38f);
+            for (View each : new View[]{pick[0], slider[0], less, more, back}) each.setEnabled(false);
+        }
+        return row;
+    }
+
+    private int size(int icon) { return prefs.getInt(IconSize.key(icon), 0); }
+
+    private static int tenths(float fraction) { return Math.round((fraction * 2 - 1) * IconSize.MOST); }
+
+    private static String worded(int tenths) { return tenths == 0 ? "As designed" : String.format(Locale.US, "%+.1f dp", tenths / 10f); }
+
     private static int percent(float fraction) { return Math.round(fraction * 30) * 5; }
 
     private View preview() {
@@ -220,7 +301,7 @@ public final class PartsActivity extends Page {
 
         page.addView(heading("Start from scratch"));
         block(page, Collections.singletonList(action("Reset all switches", "Everything back to how it was after installing", "Reset", () -> new AlertDialog.Builder(this)
-                .setMessage("Put all switches and the tint strength back to how they were after installing?")
+                .setMessage("Put all switches, the tint strength and the icon sizes back to how they were after installing?")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Reset", (d, w) -> reset())
                 .show())));
@@ -230,6 +311,7 @@ public final class PartsActivity extends Page {
         SharedPreferences.Editor edit = prefs.edit();
         for (Parts.Group group : Parts.GROUPS) for (Parts.Part part : group.parts) edit.remove(part.key);
         for (String card : Glance.CARDS) edit.remove(card);
+        for (int i = 0; i < IconSize.NAMES.length; i++) edit.remove(IconSize.key(i));
         edit.remove(Prefs.SHADE_STRENGTH).remove(Prefs.SEARCH_STYLE).remove(Prefs.MASTER).apply();
         GlanceProvider.changed(this);
         changed(null);

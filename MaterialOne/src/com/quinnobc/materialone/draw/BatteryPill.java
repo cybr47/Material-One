@@ -60,7 +60,7 @@ public final class BatteryPill {
     }
 
     /** @return pixels across for a battery this tall */
-    public static int width(int height, boolean marked) {
+    public static int width(float height, boolean marked) {
         float unit = height / HEIGHT;
         return Math.round(WIDTH * unit) + (marked ? Math.round(MARK * unit) : Math.round(GAP * unit) + Math.round(CAP * unit));
     }

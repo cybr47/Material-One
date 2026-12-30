@@ -44,6 +44,12 @@ final class SliderView extends View {
         return true;
     }
 
+    /** Moves it without telling anyone. */
+    void show(float to) {
+        fraction = Math.max(0, Math.min(1, to));
+        invalidate();
+    }
+
     private void set(float to, boolean last) {
         fraction = Math.max(0, Math.min(1, to));
         moving.to(fraction);

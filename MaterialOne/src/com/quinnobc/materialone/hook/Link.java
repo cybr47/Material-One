@@ -18,6 +18,7 @@ import android.view.View;
 import android.view.ViewGroup;
 
 import com.quinnobc.materialone.core.Carry;
+import com.quinnobc.materialone.core.IconSize;
 import com.quinnobc.materialone.core.Prefs;
 import com.quinnobc.materialone.core.Status;
 import com.quinnobc.materialone.core.Version;
@@ -118,6 +119,7 @@ final class Link {
             // SystemUI's buttons don't listen to the pictures in them, so nothing would happen until the next touch.
             if (ShadeHooks.SYSTEMUI.equals(packageName)) for (View root : windows()) redraw(root);
         }
+        if (ShadeHooks.SYSTEMUI.equals(packageName) && IconSize.load(key -> Kept.number(all, key, 0))) StatusBarHooks.resize();
         if (!HomeHooks.HOME.equals(packageName)) return;
         HomeBars.standOut(Kept.bool(all, Prefs.NAV_HOME, Prefs.startsOn(Prefs.NAV_HOME)));
         SearchHooks.restyle(Kept.number(all, Prefs.SEARCH_STYLE, Prefs.SEARCH_PALETTE));

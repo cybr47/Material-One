@@ -13,6 +13,15 @@ import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
+import android.view.View;
+
+import com.quinnobc.materialone.core.IconSize;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Set;
+import java.util.WeakHashMap;
 
 /** One icon, centered in a box of its own size. The status bar tints it, so everything here is plain black. */
 final class Framed extends Drawable {
@@ -23,6 +32,16 @@ final class Framed extends Drawable {
     private final int width, height;
     /** Where the art goes, in pixels at the box's own size. */
     private final RectF place = new RectF();
+    /** The ones whose size is a setting. */
+    private static final Set<Framed> SIZED = Collections.newSetFromMap(new WeakHashMap<>());
+    private final float dp;
+    /** One of IconSize's numbers, or -1. */
+    private int icon = -1;
+    /** The ink, in pixels at the box's own size. */
+    private float from, to, tall;
+    /** What the setting makes of the ink and the box. */
+    private float scale = 1;
+    private int wide, high;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private ColorFilter filter;
     private ColorStateList tint;
@@ -34,6 +53,9 @@ final class Framed extends Drawable {
         path = null;
         width = 1;
         height = Math.max(1, Math.round(boxHeight * res.getDisplayMetrics().density));
+        dp = res.getDisplayMetrics().density;
+        wide = width;
+        high = height;
     }
 
     Framed(Resources res, Drawable art, float left, float right, float boxHeight) {
@@ -43,18 +65,20 @@ final class Framed extends Drawable {
 
     /** All in dp. A negative top centers the art. */
     Framed(Resources res, Drawable art, float left, float right, float boxHeight, float artWidth, float artHeight, float top) {
-        float dp = res.getDisplayMetrics().density;
+        dp = res.getDisplayMetrics().density;
         this.art = art;
         path = null;
         width = Math.round((artWidth + left + right) * dp);
         height = Math.round(boxHeight * dp);
         float y = top < 0 ? (height - artHeight * dp) / 2 : top * dp;
         place.set(left * dp, y, (left + artWidth) * dp, y + artHeight * dp);
+        keep(place.left, place.right, place.height());
     }
 
     /** @param unit dp per unit of the path */
     Framed(Resources res, Path path, RectF ink, float unit, float side, float boxHeight) {
-        float dp = res.getDisplayMetrics().density, scale = unit * dp;
+        dp = res.getDisplayMetrics().density;
+        float scale = unit * dp;
         art = null;
         this.path = new Path();
         width = Math.round(ink.width() * scale + 2 * side * dp);
@@ -64,6 +88,56 @@ final class Framed extends Drawable {
         m.setScale(scale, scale);
         m.postTranslate(width / 2f - ink.centerX() * scale, height / 2f + 480 * scale);
         path.transform(m, this.path);
+        keep(side * dp, width - side * dp, ink.height() * scale);
+    }
+
+    private void keep(float from, float to, float tall) {
+        this.from = from;
+        this.to = to;
+        this.tall = tall;
+        wide = width;
+        high = height;
+    }
+
+    /** For art with empty space around it. In units of its 24 by 24 grid. */
+    Framed ink(float from, float to, float tall) {
+        float unit = place.width() / 24;
+        keep(place.left + from * unit, place.left + to * unit, tall * unit);
+        return this;
+    }
+
+    /** Follows the size set for this icon, also when it changes later on. */
+    Framed sized(int icon) {
+        this.icon = icon;
+        measure();
+        synchronized (SIZED) {
+            SIZED.add(this);
+        }
+        return this;
+    }
+
+    /** The room beside the ink stays as it is. The box only grows once the ink doesn't fit, since One UI scales some icons by their box. */
+    private void measure() {
+        scale = IconSize.fit(icon, tall, dp) / tall;
+        wide = Math.round(width + (to - from) * (scale - 1));
+        high = scale <= 1 ? height : Math.max(height, (int) Math.ceil(tall * scale));
+    }
+
+    /** The sizes were changed. Views only ask a picture for its size again when they lay themselves out. */
+    static void resize() {
+        List<Framed> all;
+        synchronized (SIZED) {
+            all = new ArrayList<>(SIZED);
+        }
+        for (Framed one : all) {
+            float before = one.scale;
+            one.measure();
+            if (one.scale == before) continue;
+            one.invalidateSelf();
+            Callback on = one.getCallback();
+            while (on instanceof Drawable) on = ((Drawable) on).getCallback();
+            if (on instanceof View) ((View) on).requestLayout();
+        }
     }
 
     /** Adds a round-ended line over the art, from one corner towards the other, on the art's own 24 by 24 grid. */
@@ -86,7 +160,12 @@ final class Framed extends Drawable {
         Rect b = getBounds();
         int save = canvas.save();
         canvas.translate(b.left, b.top);
-        canvas.scale(b.width() / (float) width, b.height() / (float) height);
+        canvas.scale(b.width() / (float) wide, b.height() / (float) high);
+        if (scale != 1) {
+            canvas.translate(from, high / 2f);
+            canvas.scale(scale, scale);
+            canvas.translate(-from, -height / 2f);
+        }
         if (path != null) {
             canvas.drawPath(path, paint);
         } else {
@@ -99,9 +178,9 @@ final class Framed extends Drawable {
         canvas.restoreToCount(save);
     }
 
-    @Override public int getIntrinsicWidth() { return width; }
+    @Override public int getIntrinsicWidth() { return wide; }
 
-    @Override public int getIntrinsicHeight() { return height; }
+    @Override public int getIntrinsicHeight() { return high; }
 
     @Override public void setAlpha(int alpha) {
         if (art != null) art.setAlpha(alpha);
