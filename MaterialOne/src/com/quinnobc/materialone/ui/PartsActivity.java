@@ -189,7 +189,7 @@ public final class PartsActivity extends Page {
             PopupMenu menu = new PopupMenu(this, pick[0]);
             for (int i = 0; i < IconSize.NAMES.length; i++) {
                 String words = "";
-                for (Adjust each : both) if (each.value(i) != 0) words += "  ·  " + each.worded(each.value(i));
+                for (Adjust each : both) if (each.value(i) != 0) words += "  ·  " + each.what + " " + each.worded(each.value(i));
                 menu.getMenu().add(0, i, i, IconSize.NAMES[i] + words);
             }
             menu.setOnMenuItemClickListener(item -> {
@@ -201,7 +201,7 @@ public final class PartsActivity extends Page {
         });
         row.addView(pick[0]);
         both[0] = new Adjust(row, "Size", "Smaller", "Bigger", IconSize.MOST, IconSize::key, tenths -> String.format(Locale.US, "%+.1f dp", tenths / 10f), usable);
-        both[1] = new Adjust(row, "Up and down", "Down", "Up", IconSize.FURTHEST, IconSize::liftKey, tenths -> String.format(Locale.US, "%.1f dp %s", Math.abs(tenths) / 10f, tenths > 0 ? "up" : "down"), usable);
+        both[1] = new Adjust(row, "Height", "Lower", "Higher", IconSize.FURTHEST, IconSize::liftKey, tenths -> String.format(Locale.US, "%+.1f dp", tenths / 10f), usable);
         show.run();
         if (!usable) {
             row.setAlpha(0.38f);
