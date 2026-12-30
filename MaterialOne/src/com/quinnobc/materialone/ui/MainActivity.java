@@ -80,7 +80,7 @@ public final class MainActivity extends Page {
     private void status(LinearLayout page) {
         page.addView(heading("Running now"));
         List<View> rows = new ArrayList<>();
-        for (String app : new String[]{Parts.HOME, Parts.SYSTEMUI, Parts.SETTINGS}) {
+        for (String app : new String[]{Parts.HOME, Parts.SYSTEMUI, Parts.SETTINGS, Parts.SEARCH}) {
             Running.State state = running.state(app);
             boolean behind = running.behind().contains(app), paused = state == Running.State.PAUSED;
             LinearLayout row = row();
@@ -103,7 +103,7 @@ public final class MainActivity extends Page {
         boolean going = running.restarting();
         LinearLayout last = row();
         last.setGravity(Gravity.CENTER);
-        last.addView(button(going ? "Restarting…" : behind.isEmpty() ? "Restart all three" : "Restart " + list(behind), !going && !behind.isEmpty(), () -> {
+        last.addView(button(going ? "Restarting…" : behind.isEmpty() ? "Restart all" : "Restart " + list(behind), !going && !behind.isEmpty(), () -> {
             if (!going) restart(behind.isEmpty() ? Arrays.asList(Parts.APPS) : behind);
         }), new LinearLayout.LayoutParams(-1, -2));
         rows.add(last);

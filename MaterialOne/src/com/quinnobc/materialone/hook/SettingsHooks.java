@@ -62,7 +62,7 @@ final class SettingsHooks {
     }
 
     /** Rows are see-through: what looks like a card is the window behind them, whose picture is Android's and not Settings'. */
-    private static void window() {
+    static void window() {
         XposedBridge.hookAllMethods(XposedHelpers.findClass("android.content.res.ResourcesImpl", null), "loadDrawable", new XC_MethodHook() {
             private int light, dark, tries;
 

@@ -70,7 +70,8 @@ public final class Entry implements IXposedHookZygoteInit, IXposedHookLoadPackag
         if (!home && !ShadeHooks.SYSTEMUI.equals(lp.packageName)) on.remove(Prefs.NAV);
         if (!home && !ShadeHooks.SYSTEMUI.equals(lp.packageName)) on.remove(Prefs.MOTION);
         if (!on.contains(Prefs.MOTION)) on.remove(Prefs.SWIPE);
-        if (!SettingsHooks.SETTINGS.equals(lp.packageName)) on.remove(Prefs.SETTINGS);
+        boolean search = FinderHooks.SEARCH.equals(lp.packageName);
+        if (!search && !SettingsHooks.SETTINGS.equals(lp.packageName)) on.remove(Prefs.SETTINGS);
         if (on.isEmpty()) {
             idle(lp, Status.OFF, edits);
             return;
@@ -81,6 +82,7 @@ public final class Entry implements IXposedHookZygoteInit, IXposedHookLoadPackag
         Overrides.paper = Overrides.tiles && on.contains(Prefs.SHADE);
         Overrides.launcher = on.contains(Prefs.HOME);
         Overrides.settings = on.contains(Prefs.SETTINGS);
+        Overrides.search = Overrides.settings && search;
         HomeBars.standOut = prefs.getBoolean(Prefs.NAV_HOME, Prefs.startsOn(Prefs.NAV_HOME));
         NavMark.colored = prefs.getBoolean(Prefs.NAV_COLOR, Prefs.startsOn(Prefs.NAV_COLOR));
         SearchHooks.style = prefs.getInt(Prefs.SEARCH_STYLE, Prefs.SEARCH_PALETTE);
@@ -121,7 +123,10 @@ public final class Entry implements IXposedHookZygoteInit, IXposedHookLoadPackag
             if (on.contains(Prefs.MOTION) && home) MotionHooks.hook(lp.classLoader);
             if (on.contains(Prefs.DRAWER)) DrawerHooks.hook(lp.classLoader);
             if (home) SearchHooks.hook(lp.classLoader, on.contains(Prefs.HOME_SEARCH));
-            if (on.contains(Prefs.SETTINGS)) SettingsHooks.hook(lp.classLoader);
+            if (on.contains(Prefs.SETTINGS)) {
+                if (search) FinderHooks.hook(lp.classLoader);
+                else SettingsHooks.hook(lp.classLoader);
+            }
             if (on.contains(Prefs.ICONS) || home) IconHooks.hook(lp.classLoader, lp.packageName, on.contains(Prefs.ICONS));
             if (home) guard("search bar logo", () -> ThemedHooks.logo(lp.classLoader));
             if (on.contains(Prefs.GLANCE) && home) GlanceHooks.hook(lp.classLoader);

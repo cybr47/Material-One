@@ -10,10 +10,10 @@ import java.util.List;
 
 /** Every switch, by the place where you'd see what it does. */
 final class Parts {
-    static final String SYSTEMUI = "com.android.systemui", HOME = "com.sec.android.app.launcher", SETTINGS = "com.android.settings";
+    static final String SYSTEMUI = "com.android.systemui", HOME = "com.sec.android.app.launcher", SETTINGS = "com.android.settings", SEARCH = "com.android.settings.intelligence";
     /** In the order they're shown and restarted. SystemUI last, since that takes the screen away for a moment. */
-    static final String[] APPS = {SETTINGS, HOME, SYSTEMUI};
-    private static final String[] EVERYWHERE = APPS, PANEL = {SYSTEMUI}, LAUNCHER = {HOME}, BOTH = {HOME, SYSTEMUI};
+    static final String[] APPS = {SETTINGS, SEARCH, HOME, SYSTEMUI};
+    private static final String[] EVERYWHERE = APPS, PANEL = {SYSTEMUI}, LAUNCHER = {HOME}, BOTH = {HOME, SYSTEMUI}, PAGES = {SETTINGS, SEARCH};
 
     static final class Part {
         final String key, title, summary;
@@ -101,7 +101,7 @@ final class Parts {
                 .add(Prefs.DIALOGS, "Dialogs", "Centered, big title, buttons on the right", EVERYWHERE)
                 .add(Prefs.MENUS, "Pop-up menus", "Tighter corners and Material spacing", EVERYWHERE));
         GROUPS.add(new Group("Samsung apps", "Settings", R.drawable.ic_settings)
-                .add(Prefs.SETTINGS, "Settings", "Separate rows, pastel icons and a second line on the main page", SETTINGS));
+                .add(Prefs.SETTINGS, "Settings", "Separate rows, pastel icons and a second line on the main page. The search page needs Settings search ticked in LSPosed", PAGES));
     }
 
     private Parts() {}
@@ -124,11 +124,14 @@ final class Parts {
             }
             // The app drawer's sheet has the shade's strength.
             int strength = prefs.getInt(Prefs.SHADE_STRENGTH, 100);
-            if (strength != 100 && !SETTINGS.equals(app)) stamp += strength * 104729;
+            if (strength != 100 && !waits(app)) stamp += strength * 104729;
             edit.putInt(Prefs.EDITS + app, stamp);
         }
         edit.putLong(Prefs.REVISION, System.currentTimeMillis()).apply();
     }
 
-    static String name(String app) { return SYSTEMUI.equals(app) ? "SystemUI" : HOME.equals(app) ? "One UI Home" : "Settings"; }
+    static String name(String app) { return SYSTEMUI.equals(app) ? "SystemUI" : HOME.equals(app) ? "One UI Home" : SEARCH.equals(app) ? "Settings search" : "Settings"; }
+
+    /** Only runs once somebody opens it, so no answer is no reason to restart it. */
+    static boolean waits(String app) { return SETTINGS.equals(app) || SEARCH.equals(app); }
 }

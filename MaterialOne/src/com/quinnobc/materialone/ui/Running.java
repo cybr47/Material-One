@@ -104,7 +104,7 @@ final class Running {
             case CHANGED: return "Restart it to see your changes";
             case PAUSED: return "Paused, because it kept crashing. See Troubleshooting";
             // An app that isn't open doesn't answer, and neither does one with a version from before 0.19.
-            case SILENT: return Parts.SETTINGS.equals(app) ? "Not open. It loads " + Version.NAME + " the next time" : "No answer. Restart it to load " + Version.NAME;
+            case SILENT: return Parts.SEARCH.equals(app) ? "Not open, or not ticked in LSPosed" : Parts.waits(app) ? "Not open. It loads " + Version.NAME + " the next time" : "No answer. Restart it to load " + Version.NAME;
             default:
                 if (b.getInt(Status.STATE) == Status.OFF) return "Running without Material One";
                 int failures = b.getInt(Status.FAILURES);
@@ -126,7 +126,7 @@ final class Running {
         List<String> found = new ArrayList<>();
         for (String app : Parts.APPS) {
             State s = state(app);
-            if (s == State.OLD || s == State.CHANGED || s == State.SILENT && !Parts.SETTINGS.equals(app)) found.add(app);
+            if (s == State.OLD || s == State.CHANGED || s == State.SILENT && !Parts.waits(app)) found.add(app);
         }
         return found;
     }
@@ -156,9 +156,9 @@ final class Running {
     /** Needs root. */
     void restart(List<String> apps, Done done) {
         for (String app : apps) {
-            // Settings only opens again when somebody opens it.
-            Bundle b = Parts.SETTINGS.equals(app) ? answers.remove(app) : answers.get(app);
-            if (!Parts.SETTINGS.equals(app)) leaving.put(app, b == null ? -1 : b.getLong(Status.BORN));
+            // These only open again when somebody opens them.
+            Bundle b = Parts.waits(app) ? answers.remove(app) : answers.get(app);
+            if (!Parts.waits(app)) leaving.put(app, b == null ? -1 : b.getLong(Status.BORN));
         }
         changed.run();
         String command = command(apps, Carry.write(prefs.getAll()));

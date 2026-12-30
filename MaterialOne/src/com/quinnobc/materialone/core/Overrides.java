@@ -54,6 +54,9 @@ public final class Overrides {
     /** Whether this is Settings with its own section on. */
     public static boolean settings;
 
+    /** Whether it's the page behind Settings' search bar, which is an app of its own. */
+    public static boolean search;
+
     private Overrides(Resources res) { this.res = res; }
 
     /** The size and order of the list only change with {@link #settings}, so ids looked up once stay lined up with it. */
@@ -654,10 +657,34 @@ public final class Overrides {
         pair("sesl_search_view_background_hint_text_color", ON_SURFACE_VARIANT);
         pair("sesl_search_view_background_icon_color", ON_SURFACE_VARIANT);
 
+        if (search) searchPage();
+
         // These replace what the other sections say about the same names.
         java.util.Set<String> mine = new java.util.HashSet<>();
         for (Item i : out) if (i.section.equals(section)) mine.add(i.type + '/' + i.name);
         out.removeIf(i -> !i.section.equals(section) && mine.contains(i.type + '/' + i.name));
+    }
+
+    /** Only for {@link #search}. The rest of it is in FinderHooks. */
+    private void searchPage() {
+        // The search bar, without One UI's colorful hint.
+        for (String name : new String[]{"sec_iaa_search_view_background", "sec_search_view_background"}) auto(name, CONTAINER_HIGHEST);
+        for (int i = 1; i <= 4; i++) auto("sec_searchbar_gradient_color_" + i, ON_SURFACE_VARIANT);
+        auto("sec_semantic_search_view_text_color", ON_SURFACE);
+        auto("sec_voice_input_icon_color", ON_SURFACE_VARIANT);
+        // Recent searches and suggestions, as chips.
+        dp("sec_search_recommended_common_chip_radius", 8);
+        for (String name : new String[]{"sec_search_recommended_query_chip_background_color", "sec_search_recommended_tag_chip_background_color"}) both(name, row(res, false), row(res, true));
+        auto("sec_search_recommended_query_chip_text_color", ON_SURFACE);
+        auto("sec_search_recommended_query_chip_tag_icon_text_color", ON_SURFACE_VARIANT);
+        auto("sec_search_recommended_tag_chip_border_color", OUTLINE_VARIANT);
+        auto("sec_search_inline_suggestion_item_background_color", SECONDARY_CONTAINER);
+        auto("sec_search_inline_suggestion_item_text_color", ON_SECONDARY_CONTAINER);
+        for (String name : new String[]{"sec_search_recommended_tag_chip_text_color", "sec_search_recommended_tag_chip_icon_color", "sec_clear_search_history",
+                // Headings, and what matches the search.
+                "sec_group_header_title_text_color", "sec_search_result_sub_header_text_color", "sec_search_contrast_text", "sec_search_correction_text_color"}) auto(name, PRIMARY);
+        auto("sec_search_result_header_text_color", ON_SURFACE);
+        auto("sec_no_result_found_color", ON_SURFACE_VARIANT);
     }
 
     /** name_light and name_dark, as plain colors. */

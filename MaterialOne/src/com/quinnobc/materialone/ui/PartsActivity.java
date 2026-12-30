@@ -313,14 +313,14 @@ public final class PartsActivity extends Page {
         page.addView(heading("Restart"));
         page.addView(text("One UI Home and Settings load an update by themselves. SystemUI needs a restart, and so does every app after you change something here. This needs root.", 14, 400, Role.ON_SURFACE_VARIANT), margins(8, 0, 8, 12));
         List<View> rows = new ArrayList<>();
-        for (String app : new String[]{Parts.HOME, Parts.SYSTEMUI, Parts.SETTINGS}) {
+        for (String app : new String[]{Parts.HOME, Parts.SYSTEMUI, Parts.SETTINGS, Parts.SEARCH}) {
             rows.add(action(Parts.name(app), running.words(app), "Restart", () -> restart(Collections.singletonList(app))));
         }
-        rows.add(action("All three", "The screen goes black for a moment", "Restart", () -> restart(Arrays.asList(Parts.APPS))));
+        rows.add(action("All of them", "The screen goes black for a moment", "Restart", () -> restart(Arrays.asList(Parts.APPS))));
         block(page, rows);
 
         page.addView(heading("Crashes"));
-        block(page, Collections.singletonList(action("Try again", "If an app keeps crashing, Material One switches itself off inside it. This switches it back on and restarts all three. The screen-off animation just tries again the next time.", "Try again", () -> {
+        block(page, Collections.singletonList(action("Try again", "If an app keeps crashing, Material One switches itself off inside it. This switches it back on and restarts them all. The screen-off animation just tries again the next time.", "Try again", () -> {
             prefs.edit().putInt(Prefs.RETRY, prefs.getInt(Prefs.RETRY, 0) + 1).apply();
             restart(Arrays.asList(Parts.APPS));
         })));

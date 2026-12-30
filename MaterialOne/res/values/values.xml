@@ -2,6 +2,8 @@
 <resources>
     <string-array name="scope">
         <item>com.android.settings</item>
+        <!-- Settings search -->
+        <item>com.android.settings.intelligence</item>
         <item>com.android.systemui</item>
         <item>com.sec.android.app.launcher</item>
         <!-- System Framework -->
