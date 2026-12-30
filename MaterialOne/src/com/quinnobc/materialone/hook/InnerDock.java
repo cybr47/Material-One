@@ -57,9 +57,9 @@ final class InnerDock {
             Class<?>[] p = c.getParameterTypes();
             if (p.length > 6 && p[0] == Context.class && p[1] == int.class && p[2] == Point.class && Arrays.asList(p).contains(calculator)) maker = c;
         }
-        if (sizes == null || maker == null) throw new IllegalStateException("this One UI Home has another dock, its icons stay where they are");
+        if (sizes == null || maker == null) throw new Unfit("this One UI Home has another dock, its icons stay where they are");
         Field widest = XposedHelpers.findField(sizes.getDeclaringClass(), "v0");
-        if (widest.getType() != int.class) throw new IllegalStateException("this One UI Home has another dock, its icons stay where they are");
+        if (widest.getType() != int.class) throw new Unfit("this One UI Home has another dock, its icons stay where they are");
         XposedBridge.hookAllConstructors(dock, new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
                 if (param.args.length > 1) icons.set((Integer) param.args[1]);

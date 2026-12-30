@@ -138,7 +138,7 @@ final class DockHooks {
             Class<?>[] p = c.getParameterTypes();
             if (p.length == 6 && p[0] == Context.class && p[2].isEnum() && p[4] == calculator && p[5] == settings && XposedHelpers.findMethodExactIfExists(type, "D") != null) return type;
         }
-        throw new IllegalStateException("this One UI Home has another dock, the search bar stays above it");
+        throw new Unfit("this One UI Home has another dock, the search bar stays above it");
     }
 
     /** Height of the navigation bar. */

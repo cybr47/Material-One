@@ -59,7 +59,7 @@ final class GlanceHooks {
         Entry.guard("At a Glance", () -> {
             Class<?> page = XposedHelpers.findClass(PAGES + "WorkspaceCellLayoutContainer", loader), cells = XposedHelpers.findClass(PAGES + "WorkspaceCellLayout", loader);
             // The page's grid lies in a column of its own, and that's what this gets added to.
-            if (!LinearLayout.class.isAssignableFrom(page)) throw new IllegalStateException("this One UI Home has other pages, so there's no At a Glance");
+            if (!LinearLayout.class.isAssignableFrom(page)) throw new Unfit("this One UI Home has other pages, so there's no At a Glance");
             XposedHelpers.findMethodExact(page, "getViewModel");
             XposedHelpers.findMethodExact(cells, "getPageId");
             spot = XposedHelpers.findClass("com.honeyspace.ui.common.CellLayout$LayoutParams", loader);

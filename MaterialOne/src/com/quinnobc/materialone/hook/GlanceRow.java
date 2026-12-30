@@ -113,6 +113,7 @@ final class GlanceRow {
     static void hook(ClassLoader loader) throws Exception {
         Class<?> model = XposedHelpers.findClass(MODEL, loader), page = XposedHelpers.findClass(PAGE, loader), grid = XposedHelpers.findClass("com.honeyspace.common.grid.GridOccupancy", loader);
         // The short names are scrambled and only right for this One UI Home. Every one of them has to look as expected.
+        if (XposedHelpers.findClassIfExists("xh.z0", loader) == null) throw new Unfit("this One UI Home keeps its grid in another way, so there's no At a Glance");
         Class<?> item = XposedHelpers.findClass("xh.z0", loader), target = XposedHelpers.findClass("xh.b0", loader), search = XposedHelpers.findClass("bi.g", loader), other = XposedHelpers.findClass("bi.h", loader), drag = XposedHelpers.findClass("ai.x0", loader), plan = XposedHelpers.findClass("ai.w0", loader), span = XposedHelpers.findClass("com.honeyspace.ui.common.CellAndSpan", loader);
         Class<?> wide = XposedHelpers.findClass("com.honeyspace.sdk.source.entity.SpannableItem", loader);
         Constructor<?> cell = span.getConstructor(int.class, int.class, int.class, int.class);

@@ -176,6 +176,8 @@ public final class Entry implements IXposedHookZygoteInit, IXposedHookLoadPackag
     static void guard(String what, Step step) {
         try {
             step.run();
+        } catch (Unfit e) {
+            log(what + ": " + e.getMessage());
         } catch (Throwable t) {
             Link.failures++;
             log(what + " failed");
@@ -191,6 +193,10 @@ public final class Entry implements IXposedHookZygoteInit, IXposedHookLoadPackag
             step.run();
         } catch (Throwable t) {
             if (!failed.add(what)) return;
+            if (t instanceof Unfit) {
+                log(what + ": " + t.getMessage());
+                return;
+            }
             Link.failures++;
             log(what + " failed");
             XposedBridge.log(t);

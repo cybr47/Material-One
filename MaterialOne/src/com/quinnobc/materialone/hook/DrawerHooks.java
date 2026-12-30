@@ -84,7 +84,7 @@ final class DrawerHooks {
         });
     }
 
-    private static IllegalStateException unknown() { return new IllegalStateException("this One UI Home measures its drawer in another way, it stays full width"); }
+    private static Unfit unknown() { return new Unfit("this One UI Home measures its drawer in another way, it stays full width"); }
 
     private static Drawer drawer(Object pot) {
         Object view = XposedHelpers.callMethod(pot, "getRootView");
