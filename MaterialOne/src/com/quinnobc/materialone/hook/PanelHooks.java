@@ -54,6 +54,7 @@ final class PanelHooks {
     private static final String BARS = TILES + "BidirectionalBarKt";
     private static final String BOX = QP + "common.uielement.BoxWithOutlineKt";
     private static final String HEADER = QP + "panel.SecQuickSettingHeaderKt";
+    private static final String QS_UTIL = UI + "samsung.quicksetting.SecQSPanelComposeUtilKt";
     private static final String CLICK = "androidx.compose.foundation.ClickableKt";
     /**
      * The one wide tile where Google fills just the icon. One UI has more with a page behind the label, but on a Pixel
@@ -376,8 +377,10 @@ final class PanelHooks {
         final Tile tile;
         /** Only a wide Bluetooth tile still shows it. Everywhere else the whole tile is the button. */
         final boolean shown;
+        /** On a small tile, where the tile hears that it's being pressed. Null on a wide one. */
+        final Object press;
 
-        Spot(Tile tile, boolean shown) { this.tile = tile; this.shown = shown; }
+        Spot(Tile tile, boolean shown, Object press) { this.tile = tile; this.shown = shown; this.press = press; }
     }
 
     private static final Map<String, Tile> BY_ID = new HashMap<>();
@@ -395,6 +398,7 @@ final class PanelHooks {
         Class<?> tileState = XposedHelpers.findClass(UI + "plugins.qs.QSTile$State", loader);
         Class<?> picker = XposedHelpers.findClass(UI + "samsung.common.resources.ResourceColorPicker", loader);
         Class<?> sizes = XposedHelpers.findClass(UI + "qs.SecQSPanelResourcePicker", loader);
+        Class<?> touch = XposedHelpers.findClass("androidx.compose.foundation.interaction.MutableInteractionSource", loader);
         Edge edge = new Edge(loader, compose);
         Theme theme = new Theme(loader, compose);
 
@@ -403,7 +407,7 @@ final class PanelHooks {
         if (bodies.isEmpty()) throw new NoClassDefFoundError("tile content");
         for (Class<?> body : bodies) Calls.hook(body, "invoke", new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
-                Entry.guard("quick panel tiles", () -> remember(param.thisObject, item, tileState, compose, edge));
+                Entry.guard("quick panel tiles", () -> remember(param.thisObject, item, tileState, touch, compose, edge));
             }
         });
 
@@ -430,6 +434,28 @@ final class PanelHooks {
 
             @Override protected void afterHookedMethod(MethodHookParam param) { icon = null; }
         });
+
+        // What shows under a finger. Icons have their own, a circle, so a small tile looked different pressed in the middle and at the
+        // edge. There the icon now passes the press on to its tile and draws nothing.
+        // (modifier, press, enabled, kind, shape, colour, padding, composer, changed, default)
+        Calls.hook(XposedHelpers.findClass(QS_UTIL, loader), "qsRecoilEffect-cd68TDI", new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam param) {
+                Spot spot = icon;
+                if (spot == null || spot.press == null && !spot.shown) return;
+                Entry.guard("quick panel press", () -> {
+                    int defaults = (Integer) param.args[9];
+                    if (spot.press != null) {
+                        param.args[1] = spot.press;
+                        param.args[5] = CLEAR;
+                        param.args[9] = defaults & ~16;
+                    } else {
+                        param.args[4] = compose.shape(1);
+                        param.args[9] = defaults & ~8;
+                    }
+                });
+            }
+        });
+        ShadeHooks.unInline(XposedHelpers.findClass(TILES + "RoundIconKt", loader), "RoundIcon-It-hVyY");
 
         // (modifier, outline, width, outline colour, colour, shape, content, composer, ...)
         Calls.hook(XposedHelpers.findClass(BOX, loader), "BoxWithOutline-8QY48No", new XC_MethodHook() {
@@ -541,7 +567,7 @@ final class PanelHooks {
     /**
      * One UI cuts every tile to a pill before anything of ours is drawn, which leaves a wide tile's squarer
      * corners looking bitten off. The cut comes from one shape object made for that tile, and by the time we see
-     * it the cut is already set up with it, so the object itself is changed.
+     * it the cut is already set up with it, so the object itself is changed. It's also the shape a pressed tile lights up in.
      */
     private static final class Edge {
         private static final String[] CORNERS = {"topStart", "topEnd", "bottomEnd", "bottomStart"};
@@ -555,16 +581,19 @@ final class PanelHooks {
             for (int i = 0; i < CORNERS.length; i++) corners[i] = XposedHelpers.findField(type, CORNERS[i]);
         }
 
-        void soften(Object body) throws ReflectiveOperationException {
-            Object cut = field(body, type), square = compose.shape(1);
+        void fit(Object body, boolean small) throws ReflectiveOperationException {
+            Object cut = field(body, type), ours = compose.shape(small ? 0 : 1);
             // CircleShape is shared by all of SystemUI and the others are ours.
             if (cut == null || cut == compose.circle || compose.owns(cut)) return;
-            for (Field corner : corners) corner.set(cut, corner.get(square));
+            for (Field corner : corners) corner.set(cut, corner.get(ours));
         }
     }
 
-    private static void remember(Object body, Class<?> item, Class<?> tileState, Compose compose, Edge edge) throws ReflectiveOperationException {
-        edge.soften(body);
+    private static void remember(Object body, Class<?> item, Class<?> tileState, Class<?> touch, Compose compose, Edge edge) throws ReflectiveOperationException {
+        Object scope = null;
+        for (Field f : fields(body.getClass())) if (f.getType().getName().endsWith("SpannableGridTileScope")) scope = f.get(body);
+        boolean small = scope != null && small(scope);
+        edge.fit(body, small);
         Object quickTile = field(body, item), state = stateOf(body, tileState, compose);
         if (quickTile == null || state == null || XposedHelpers.getObjectField(quickTile, "availableItem") != null) return;
         String id = (String) XposedHelpers.getObjectField(quickTile, "id");
@@ -574,15 +603,13 @@ final class PanelHooks {
             BY_ID.put(id, tile);
             BY_STATE.put(state, tile);
         }
-        Object scope = null;
-        for (Field f : fields(body.getClass())) if (f.getType().getName().endsWith("SpannableGridTileScope")) scope = f.get(body);
         if (scope == null || XposedHelpers.getBooleanField(scope, "inAvailableGrid")) return;
-        boolean small = small(scope);
         Object circle = circleOf(body, compose);
         if (circle == null) return;
         boolean shown = tile.split && !small;
+        Object press = small ? field(body, touch) : null;
         Spot known = SPOTS.get(circle);
-        if (known == null || known.tile != tile || known.shown != shown) SPOTS.put(circle, new Spot(tile, shown));
+        if (known == null || known.tile != tile || known.shown != shown || known.press != press) SPOTS.put(circle, new Spot(tile, shown, press));
     }
 
     /** One cell. Wider and taller tiles get the rounded square. */
