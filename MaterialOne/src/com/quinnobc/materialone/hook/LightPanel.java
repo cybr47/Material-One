@@ -267,7 +267,7 @@ final class LightPanel {
     private static int between;
     private static boolean loggedLine;
 
-    /** A line is either a divider or a box filled with one colour. The other things in these places are left alone. */
+    /** A line is either a divider or a box of 1dp filled with one colour. The cards around them have the same whites, and keep them. */
     private static void lines(ClassLoader loader) throws ReflectiveOperationException {
         PanelHooks.Theme theme = new PanelHooks.Theme(loader, new PanelHooks.Compose(loader));
         List<String> missing = new ArrayList<>();
@@ -287,9 +287,18 @@ final class LightPanel {
         }
         if (!missing.isEmpty()) Entry.log("quick panel lines: not on this SystemUI: " + missing);
 
+        Class<?> size = XposedHelpers.findClass("androidx.compose.foundation.layout.SizeElement", loader), pair = XposedHelpers.findClass("androidx.compose.ui.CombinedModifier", loader);
+        Field[] sizes = new Field[4], halves = {XposedHelpers.findField(pair, "outer"), XposedHelpers.findField(pair, "inner")};
+        String[] names = {"minWidth", "maxWidth", "minHeight", "maxHeight"};
+        for (int i = 0; i < names.length; i++) sizes[i] = XposedHelpers.findField(size, names[i]);
         // (modifier, colour, shape)
         Calls.hook(XposedHelpers.findClass("androidx.compose.foundation.BackgroundKt", loader), "background-bw27NRU", new XC_MethodHook() {
-            @Override protected void beforeHookedMethod(MethodHookParam param) { if (between > 0) line(param, 1, theme); }
+            @Override protected void beforeHookedMethod(MethodHookParam param) {
+                if (between == 0) return;
+                boolean[] thin = new boolean[1];
+                Entry.guardOnce("quick panel lines", () -> thin[0] = thin(param.args[0], size, sizes, pair, halves));
+                if (thin[0]) line(param, 1, theme);
+            }
         });
         // (modifier, thickness, colour, composer, changed, default)
         Calls.hook(XposedHelpers.findClass("androidx.compose.material3.DividerKt", loader), "HorizontalDivider-9IZ8Weo", new XC_MethodHook() {
@@ -300,6 +309,13 @@ final class LightPanel {
                 param.args[4] = (Integer) param.args[4] & ~(7 << 7);
             }
         });
+    }
+
+    /** Whether a modifier makes something exactly 1dp wide or high. */
+    private static boolean thin(Object modifier, Class<?> size, Field[] sizes, Class<?> pair, Field[] halves) throws IllegalAccessException {
+        if (pair.isInstance(modifier)) return thin(halves[0].get(modifier), size, sizes, pair, halves) || thin(halves[1].get(modifier), size, sizes, pair, halves);
+        if (!size.isInstance(modifier)) return false;
+        return sizes[0].getFloat(modifier) == 1 && sizes[1].getFloat(modifier) == 1 || sizes[2].getFloat(modifier) == 1 && sizes[3].getFloat(modifier) == 1;
     }
 
     private static void line(XC_MethodHook.MethodHookParam param, int at, PanelHooks.Theme theme) {
