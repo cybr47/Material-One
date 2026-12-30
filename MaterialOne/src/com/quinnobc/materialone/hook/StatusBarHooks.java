@@ -7,6 +7,7 @@ import android.graphics.Canvas;
 import android.graphics.Path;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
+import android.view.View;
 import android.widget.ImageView;
 
 import com.quinnobc.materialone.core.IconSize;
@@ -46,6 +47,7 @@ final class StatusBarHooks {
         if (battery) Entry.guard("status bar battery", () -> battery(loader));
         else Entry.log("status bar battery: left to One UI");
         if (icons) Entry.guard("status bar icons", () -> icons(loader));
+        if (icons) Entry.guard("status icon shadows", () -> shadows(loader));
     }
 
     /** A Pixel has mobile signal, then Wi-Fi, then the battery. */
@@ -94,6 +96,25 @@ final class StatusBarHooks {
                     if (logged.size() >= 60 || !met.add(java.util.Objects.hash(slot.get(view), icon.getResPackage(), icon.getResId(), ours))) return;
                     String line = slot.get(view) + ": " + name(view.getContext(), icon) + (ours ? "" : swap != null ? ", swapped late, was " + (found == null ? "nothing" : found.getClass().getName()) : ", left alone");
                     if (logged.add(line)) tell(line);
+                });
+            }
+        });
+    }
+
+    /** At the top of the shade One UI puts a blurred copy of each icon under it. On thin shapes that looks out of focus. */
+    private static void shadows(ClassLoader loader) {
+        Class<?> owner = XposedHelpers.findClass("com.android.systemui.statusbar.phone.DoubleShadowStatusBarIconDrawable", loader);
+        Field icon = XposedHelpers.findField(owner, "mIconDrawable"), only = XposedHelpers.findField(owner, "drawShadowOnly");
+        XposedHelpers.findAndHookMethod(owner, "draw", Canvas.class, new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam param) {
+                Entry.guardOnce("status icon shadows", () -> {
+                    Drawable inner = (Drawable) icon.get(param.thisObject);
+                    if (!StatusIcons.ours(inner)) return;
+                    if (!only.getBoolean(param.thisObject)) {
+                        if (((Drawable) param.thisObject).getCallback() instanceof View) StatusIcons.loosen((View) ((Drawable) param.thisObject).getCallback());
+                        inner.draw((Canvas) param.args[0]);
+                    }
+                    param.setResult(null);
                 });
             }
         });
@@ -162,6 +183,14 @@ final class StatusBarHooks {
                 }
             });
         });
+        Entry.guard("status bar battery place", () -> XposedBridge.hookAllMethods(XposedHelpers.findClass("com.android.systemui.battery.SamsungBatteryViewBinder", loader), "bind", new XC_MethodHook() {
+            @Override protected void afterHookedMethod(MethodHookParam param) {
+                Entry.guard("status bar battery place", () -> {
+                    homes.add((View) param.args[0]);
+                    loosen();
+                });
+            }
+        }));
         Calls.hook(painter, "invoke", new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
                 Object s = PanelHooks.field(param.thisObject, state);
@@ -170,9 +199,10 @@ final class StatusBarHooks {
                 // White at 60% on a dark bar, black at 40% on a light one.
                 boolean white = (frame.getInt(s) & 0xFF) > 0x7F;
                 Canvas canvas = canvas(param.args[0]);
-                float size = size(tall.getInt(s));
+                float size = size(tall.getInt(s)), up = IconSize.lift(IconSize.BATTERY, density());
                 int save = canvas.save();
-                canvas.translate(0, (tall.getInt(s) - size) / 2);
+                // On whole pixels, or its long straight edges get blurry.
+                canvas.translate(0, Math.round((tall.getInt(s) - size) / 2 - up));
                 google.draw(canvas, size, level.getInt(s), full.getBoolean(s), white, rtl.getBoolean(s), sign);
                 canvas.restoreToCount(save);
                 param.setResult(unit);
@@ -188,11 +218,23 @@ final class StatusBarHooks {
     private static Object resized;
     private static int times;
 
-    private static float size(int tall) { return IconSize.fit(IconSize.BATTERY, tall, Resources.getSystem().getDisplayMetrics().density); }
+    private static float size(int tall) { return Math.round(IconSize.fit(IconSize.BATTERY, tall, density())); }
+
+    private static float density() { return Resources.getSystem().getDisplayMetrics().density; }
+
+    /** The views batteries are in. */
+    private static final Set<View> homes = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+
+    /** They cut off whatever sticks out, which a battery does once it's bigger or moved. */
+    private static void loosen() {
+        if (size(100) == 100 && IconSize.lift(IconSize.BATTERY, 1) == 0) return;
+        for (View home : homes) StatusIcons.loosen(home);
+    }
 
     /** New sizes from the app. */
     static void resize() {
         StatusIcons.resize();
+        loosen();
         if (resized != null) XposedHelpers.callMethod(resized, "setValue", ++times);
     }
 

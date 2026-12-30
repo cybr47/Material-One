@@ -87,7 +87,9 @@ public final class BatteryPill {
         int ink = white || !plain ? 0xBF000000 : 0xE6FFFFFF;
 
         int save = canvas.save();
-        canvas.scale(unit, unit);
+        // Across by a hair more or less, so that both ends are on whole pixels. So are the cap and the edge of the level.
+        float across = Math.round(WIDTH * unit) / WIDTH;
+        canvas.scale(across, unit);
         int layer = mark == null ? -1 : canvas.saveLayer(-10, -1, WIDTH + 10, HEIGHT + 1, null);
         // Right to left, the cap or mark comes first.
         if (rtl) canvas.translate(mark == null ? GAP + CAP : MARK, 0);
@@ -96,13 +98,13 @@ public final class BatteryPill {
         if (mark == null) {
             // The cap fills last, so it only takes the fill's colour once the battery is full.
             int moved = canvas.save();
-            canvas.translate(rtl ? -GAP : WIDTH + GAP, (HEIGHT - CAP_HEIGHT) / 2);
+            canvas.translate(rtl ? -GAP : WIDTH + GAP, Math.round((HEIGHT - CAP_HEIGHT) / 2 * unit) / unit);
             if (rtl) canvas.scale(-1, 1);
             paint.setColor(full ? fill : back);
             canvas.drawPath(cap, paint);
             canvas.restoreToCount(moved);
         }
-        float reach = full ? WIDTH : (float) Math.ceil(level / 100f * WIDTH);
+        float reach = full ? WIDTH : (float) Math.round(Math.ceil(level / 100f * WIDTH) * across) / across;
         if (reach > 0) {
             int clipped = canvas.save();
             canvas.clipRect(rtl ? WIDTH - reach : 0, 0, rtl ? WIDTH : reach, HEIGHT);

@@ -129,18 +129,19 @@ public final class StatusIcons {
         if (id == 0) return null;
         Drawable art = res.getDrawable(id, null);
         if (art == null || art.getIntrinsicWidth() <= 0) return null;
+        Outline outline = Outline.of(res, id);
         // Room on the left and right in dp, so neighbours end up about 4dp apart, as on a Pixel.
-        if (google.startsWith("ic_mobile_")) return new Framed(res, art.mutate(), 1.5f, 2, HEIGHT).sized(IconSize.SIGNAL);
+        if (google.startsWith("ic_mobile_")) return new Framed(res, art.mutate(), outline, 1.5f, 2, HEIGHT).sized(IconSize.SIGNAL);
         // The label's own slot already adds 2dp after it.
         if (!google.startsWith("ic_wifi_")) {
             // Google keeps these for 12sp of height and lets the view shrink the taller ones; One UI's view doesn't.
             float dp = res.getDisplayMetrics().density, w = art.getIntrinsicWidth() / dp, h = art.getIntrinsicHeight() / dp;
             float fit = Math.min(1, LABEL / h);
-            return new Framed(res, art.mutate(), 2, 0, HEIGHT, w * fit, h * fit, -1).sized(IconSize.LABEL);
+            return new Framed(res, art.mutate(), outline, 2, 0, HEIGHT, w * fit, h * fit, -1).sized(IconSize.LABEL);
         }
-        if (!google.endsWith("_error")) return new Framed(res, art.mutate(), 2, 1, HEIGHT).sized(IconSize.WIFI);
+        if (!google.endsWith("_error")) return new Framed(res, art.mutate(), outline, 2, 1, HEIGHT).sized(IconSize.WIFI);
         // Google made this one bigger, to fit the exclamation mark. Draw it so the arcs match the plain icon's.
-        return new Framed(res, art.mutate(), 2, 0, HEIGHT, WIFI_UNIT * 18.1f, WIFI_UNIT * 13.5f, (HEIGHT - WIFI_UNIT * 12) / 2).sized(IconSize.WIFI);
+        return new Framed(res, art.mutate(), outline, 2, 0, HEIGHT, WIFI_UNIT * 18.1f, WIFI_UNIT * 13.5f, (HEIGHT - WIFI_UNIT * 12) / 2).sized(IconSize.WIFI);
     }
 
     /** A Material Symbol at Google's 15dp, trimmed to its ink so narrow ones don't leave a hole in the row. */
@@ -160,7 +161,7 @@ public final class StatusIcons {
         return IconSize.ALL;
     }
 
-    /** Puts new sizes to work on the icons that are already there. */
+    /** Puts new sizes and places to work on the icons that are already there. */
     public static void resize() { Framed.resize(); }
 
     /** What a bell looks like, by the end of its name in One UI's volume panel. */
@@ -173,8 +174,9 @@ public final class StatusIcons {
     private static Framed bell(Resources res, String which, String packageName, float size, float left, float right, float height) {
         int id = res.getIdentifier("tw_ic_audio_noti_" + which, "drawable", packageName);
         Drawable art = id == 0 ? null : res.getDrawable(id, null);
-        if (art == null) return null;
-        Framed bell = new Framed(res, art.mutate(), left, right, height, size, size, -1);
+        Outline outline = art == null ? null : Outline.of(res, id);
+        if (outline == null) return null;
+        Framed bell = new Framed(res, art.mutate(), outline, left, right, height, size, size, -1);
         // One UI's volume panel lays the line over the muted bell itself, so it can move.
         return MUTED.equals(which) ? bell.slash(4.9f, 19.1f, 1.5f) : bell;
     }
@@ -192,8 +194,12 @@ public final class StatusIcons {
 
     /** Whether an icon is one of these, also when One UI has scaled it. */
     public static boolean ours(Object icon) {
-        return icon instanceof Framed || icon instanceof DrawableWrapper && ((DrawableWrapper) icon).getDrawable() instanceof Framed;
+        while (icon instanceof DrawableWrapper) icon = ((DrawableWrapper) icon).getDrawable();
+        return icon instanceof Framed;
     }
+
+    /** Lets an icon that's been moved up or down stick out of this view. */
+    public static void loosen(android.view.View view) { Framed.loosen(view); }
 
     private static final Map<String, Path> PARSED = new java.util.concurrent.ConcurrentHashMap<>();
 
