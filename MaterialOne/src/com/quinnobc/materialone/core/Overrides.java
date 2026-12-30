@@ -436,6 +436,8 @@ public final class Overrides {
     private void notifications() {
         section = Prefs.NOTIFICATIONS;
         dp("notification_corner_radius", 28);
+        // Live cards and the music player lie on a card of their own and cut themselves to this. At One UI's 36dp the card showed at their corners.
+        dp("ongoing_activity_card_bg_radius", 28);
         dp("notification_divider_height", 2);
         // Inside an open group.
         dp("notification_children_container_divider_height", 2);
