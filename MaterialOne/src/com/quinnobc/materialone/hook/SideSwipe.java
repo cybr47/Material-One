@@ -28,6 +28,8 @@ final class SideSwipe {
     private static final Matrix shift = new Matrix();
     private static View tiles;
     private static boolean sideways, told;
+    /** Whether One UI moved the panels itself. ShadeSwitch and the like do it in its place, and then this has to stay out of it. */
+    private static boolean stock, toldOther;
 
     private SideSwipe() {}
 
@@ -43,6 +45,7 @@ final class SideSwipe {
         // (how far, how much too far, which way, 0 when it's going to quick settings)
         Calls.hook(between, "slide", new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
+                stock = false;
                 Entry.guardOnce("side swipe", () -> {
                     String to = param.args[2] == null ? "" : ((Enum<?>) param.args[2]).name();
                     // 2 is on the way from one to the other. A pop-up panel doesn't slide.
@@ -60,6 +63,13 @@ final class SideSwipe {
                         return;
                     }
                     float far = (Float) param.args[0];
+                    if (!stock) {
+                        rest();
+                        if (toldOther || far < 0.2f || far > 0.8f) return;
+                        toldOther = true;
+                        Entry.log("swiping sideways: left to another module");
+                        return;
+                    }
                     int side = ((Enum<?>) param.args[2]).name().equals("LEFT") ? -1 : 1;
                     boolean toTiles = (Integer) param.args[3] == 0;
                     View found = (View) root.get(value.invoke(later.get(param.thisObject)));
@@ -84,7 +94,12 @@ final class SideSwipe {
         });
         // Tiles that move and fade by themselves would do it twice.
         Calls.hook(adapter.getType(), "setSlideFraction", new XC_MethodHook() {
-            @Override protected void beforeHookedMethod(MethodHookParam param) { if (sideways) param.args[0] = 0f; }
+            @Override protected void beforeHookedMethod(MethodHookParam param) {
+                if (!sideways) return;
+                // One UI passes on how far it is. Only at the very end that's 0, and there the panels are where they belong anyway.
+                stock |= (Float) param.args[0] != 0;
+                param.args[0] = 0f;
+            }
         });
         ShadeHooks.unInline(between, "slide");
         // Closed or turned around halfway.
