@@ -103,6 +103,7 @@ public final class Entry implements IXposedHookZygoteInit, IXposedHookLoadPackag
                 LightPanel.hook(lp.classLoader);
             }
             if (on.contains(Prefs.PANEL) && ShadeHooks.SYSTEMUI.equals(lp.processName)) PanelHooks.hook(lp.classLoader);
+            if (on.contains(Prefs.SWITCHES) && ShadeHooks.SYSTEMUI.equals(lp.processName)) PanelSwitches.hook(lp.classLoader);
             if (on.contains(Prefs.NOTIFICATIONS) && ShadeHooks.SYSTEMUI.equals(lp.processName)) {
                 NotificationHooks.hook(lp.classLoader);
                 HoldHooks.hook(lp.classLoader);

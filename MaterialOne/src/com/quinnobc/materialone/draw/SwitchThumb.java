@@ -34,6 +34,9 @@ public final class SwitchThumb extends M3Drawable {
         invalidateSelf();
     }
 
+    /** For a switch that's slid by someone else: exactly this far between off and on. */
+    void at(float fraction) { on.snap(fraction); }
+
     @Override public void draw(Canvas canvas) {
         boolean more = size.step() | on.step();
         float cx = getBounds().exactCenterX(), cy = getBounds().exactCenterY();
