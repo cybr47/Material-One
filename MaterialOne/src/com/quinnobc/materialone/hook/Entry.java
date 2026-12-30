@@ -82,6 +82,7 @@ public final class Entry implements IXposedHookZygoteInit, IXposedHookLoadPackag
         Overrides.paper = Overrides.tiles && on.contains(Prefs.SHADE);
         Overrides.launcher = on.contains(Prefs.HOME);
         Overrides.settings = on.contains(Prefs.SETTINGS);
+        Overrides.black = Overrides.settings && prefs.getBoolean(Prefs.SETTINGS_BLACK, Prefs.startsOn(Prefs.SETTINGS_BLACK));
         Overrides.search = Overrides.settings && search;
         HomeBars.standOut = prefs.getBoolean(Prefs.NAV_HOME, Prefs.startsOn(Prefs.NAV_HOME));
         NavMark.colored = prefs.getBoolean(Prefs.NAV_COLOR, Prefs.startsOn(Prefs.NAV_COLOR));

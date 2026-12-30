@@ -43,6 +43,8 @@ public final class Prefs {
     public static final String SLEEP = "sleep";
     /** The Settings app's own look. */
     public static final String SETTINGS = "settings_app";
+    /** A choice inside Settings: black behind the cards in dark mode. */
+    public static final String SETTINGS_BLACK = "settings_black";
     /** A choice inside Home. */
     public static final String ALL_FOLDERS = "all_folders";
     /** Percent, 0 to 150. */
@@ -91,7 +93,7 @@ public final class Prefs {
         }
     }
 
-    public static boolean startsOn(String key) { return !ALL_FOLDERS.equals(key) && !NAV_COLOR.equals(key) && !NAV_HOME.equals(key); }
+    public static boolean startsOn(String key) { return !ALL_FOLDERS.equals(key) && !NAV_COLOR.equals(key) && !NAV_HOME.equals(key) && !SETTINGS_BLACK.equals(key); }
 
     /** Works right away: the running apps are told, and don't have to restart for it. */
     public static boolean live(String key) { return NAV_COLOR.equals(key) || NAV_HOME.equals(key) || SEARCH_STYLE.equals(key); }

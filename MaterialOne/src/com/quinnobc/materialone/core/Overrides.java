@@ -54,6 +54,9 @@ public final class Overrides {
     /** Whether this is Settings with its own section on. */
     public static boolean settings;
 
+    /** Whether Settings is pure black behind its cards in dark mode. */
+    public static boolean black;
+
     /** Whether it's the page behind Settings' search bar, which is an app of its own. */
     public static boolean search;
 
@@ -627,6 +630,7 @@ public final class Overrides {
 
     /** What Settings' cards sit on. The palette's own step is close to grey next to white cards. */
     public static int page(Resources res, boolean night) {
+        if (black && night) return 0xFF000000;
         return Palette.blend(Palette.color(res, CONTAINER, night), Palette.color(res, PRIMARY_CONTAINER, night), night ? 0.12f : 0.6f);
     }
 
@@ -640,6 +644,12 @@ public final class Overrides {
         for (String name : new String[]{"sesl_round_and_bgcolor", "basic_token_sys_background"}) shades(name, page(res, false), page(res, true));
         both("sec_widget_round_and_bgcolor", page(res, false), page(res, true));
         for (String name : new String[]{"sesl_background_color", "basic_token_sys_surface"}) shades(name, row(res, false), row(res, true));
+        if (black) {
+            // Pages that don't use the names above. Those of settingslib are Google's own, for the few pages Samsung took over from it.
+            for (String name : new String[]{"basic_token_sys_background_variant_dark", "sesl_navigation_bar_background_dark", "sesl_sliding_pane_background_dark", "settingslib_surface_dark"}) both(name, 0xFF000000, 0xFF000000);
+            both("settingslib_materialColorBackground", Palette.color(res, SURFACE, false), 0xFF000000);
+            both("settingslib_materialColorSurfaceContainer", Palette.color(res, CONTAINER, false), 0xFF000000);
+        }
         // Headings.
         base("sesl_list_subheader_text_color", PRIMARY);
         sp("sesl_list_subheader_text_size", 14);

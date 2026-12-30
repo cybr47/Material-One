@@ -101,7 +101,8 @@ final class Parts {
                 .add(Prefs.DIALOGS, "Dialogs", "Centered, big title, buttons on the right", EVERYWHERE)
                 .add(Prefs.MENUS, "Pop-up menus", "Tighter corners and Material spacing", EVERYWHERE));
         GROUPS.add(new Group("Samsung apps", "Settings", R.drawable.ic_settings)
-                .add(Prefs.SETTINGS, "Settings", "Separate rows, pastel icons and a second line on the main page. The search page needs Settings search ticked in LSPosed", PAGES));
+                .add(Prefs.SETTINGS, "Settings", "Separate rows, pastel icons and a second line on the main page. The search page needs Settings search ticked in LSPosed", PAGES)
+                .with(Prefs.SETTINGS, Prefs.SETTINGS_BLACK, "Black background", "Pure black behind the cards in dark mode, on every page that has them. The cards stay gray", PAGES));
     }
 
     private Parts() {}
