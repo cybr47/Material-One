@@ -43,8 +43,8 @@ final class LightPanel {
      */
     private static final Object[][] PLACES = {
             {"SecQuickSettingSceneKt", "DrawerHandle"},
-            {"tilebox.QuickTileBoxSceneMainKt", 19}, {"tiles.QuickTileBoxKt", 11}, {"tiles.QuickTileBoxKt", 19},
-            {"tiles.OneUI90EmptyMediaPlayerKt", "OneUI90EmptyMediaPlayerHeader-95-UPiQ"}, {"tiles.OneUI90EmptyMediaPlayerKt", 5},
+            {"tilebox.QuickTileBoxSceneMainKt", 19}, {"tiles.QuickTileBoxKt", 11}, {"tiles.QuickTileBoxKt", 5},
+            {"tiles.OneUI90EmptyMediaPlayerKt", "OneUI90EmptyMediaPlayerHeader-"}, {"tiles.OneUI90EmptyMediaPlayerKt", 5},
             {"tiles.EmptyMediaPlayerKt", "EmptyMediaPlayerHeader-I2uYgc0"}, {"tiles.EmptyMediaPlayerKt", 7},
             {"banner.DataUsageKt", "DataUsageComposeContent"}, {"banner.SecurityFooterKt", 0},
             {"panel.SecQuickSettingHeaderKt", "RoundedButton"},
@@ -195,8 +195,10 @@ final class LightPanel {
         List<String> missing = new ArrayList<>();
         for (Object[] place : PLACES) {
             boolean numbered = place[1] instanceof Integer;
-            String name = QP + place[0] + (numbered ? LAMBDA + place[1] : ""), method = numbered ? "invoke" : (String) place[1];
-            Class<?> owner = XposedHelpers.findClassIfExists(name, loader);
+            Class<?> owner = XposedHelpers.findClassIfExists(QP + place[0] + (numbered ? LAMBDA + place[1] : ""), loader);
+            String method = numbered ? "invoke" : (String) place[1];
+            // Only the part before the code, which differs per SystemUI.
+            if (owner != null && method.endsWith("-")) for (Method m : owner.getDeclaredMethods()) if (m.getName().startsWith(method) && m.getName().indexOf('$') < 0) method = m.getName();
             if (owner == null || XposedBridge.hookAllMethods(owner, method, new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam param) { enter(); }
 

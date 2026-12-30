@@ -80,9 +80,10 @@ final class PanelSizes {
                     float side = XposedHelpers.getFloatField(insets, "top");
                     XposedHelpers.setFloatField(insets, "start", side);
                     XposedHelpers.setFloatField(insets, "end", side);
-                    if (loggedTile) return;
-                    loggedTile = true;
                     long size = (Long) param.args[2];
+                    // The first ones come before anything has a size.
+                    if (loggedTile || size == 0) return;
+                    loggedTile = true;
                     Entry.log("quick panel cell " + Float.intBitsToFloat((int) (size >> 32)) + "x" + Float.intBitsToFloat((int) size));
                 });
             }
