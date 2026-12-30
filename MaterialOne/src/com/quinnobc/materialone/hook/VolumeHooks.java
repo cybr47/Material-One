@@ -28,6 +28,7 @@ import com.quinnobc.materialone.core.Overrides;
 import com.quinnobc.materialone.core.Palette;
 import com.quinnobc.materialone.core.Role;
 import com.quinnobc.materialone.draw.RoundButton;
+import com.quinnobc.materialone.draw.StatusIcons;
 import com.quinnobc.materialone.draw.Symbol;
 import com.quinnobc.materialone.draw.VolumeTrack;
 
@@ -532,8 +533,10 @@ final class VolumeHooks {
             boolean night = Palette.isNight(res);
             String icon = now == AudioManager.RINGER_MODE_NORMAL ? "ic_volume_ringer" : now == AudioManager.RINGER_MODE_VIBRATE ? "ic_volume_ringer_vibrate" : "ic_volume_ringer_mute";
             String text = now == AudioManager.RINGER_MODE_NORMAL ? "volume_ringer_status_normal" : now == AudioManager.RINGER_MODE_VIBRATE ? "volume_ringer_status_vibrate" : "volume_ringer_status_silent";
-            Drawable drawable = panel.getContext().getDrawable(res.getIdentifier(icon, "drawable", ShadeHooks.SYSTEMUI));
-            RoundButton button = new RoundButton(res, Palette.color(res, Role.PRIMARY, night), Palette.color(res, Role.ON_PRIMARY, night), 40, 20, null, drawable.mutate());
+            // The bells One UI has on its own notification slider. The others are Google's old ones.
+            Drawable bell = StatusIcons.bell(res, now == AudioManager.RINGER_MODE_NORMAL ? StatusIcons.RINGS : now == AudioManager.RINGER_MODE_VIBRATE ? StatusIcons.VIBRATES : StatusIcons.MUTED, ShadeHooks.SYSTEMUI, 24);
+            Drawable drawable = bell != null ? bell : panel.getContext().getDrawable(res.getIdentifier(icon, "drawable", ShadeHooks.SYSTEMUI)).mutate();
+            RoundButton button = new RoundButton(res, Palette.color(res, Role.PRIMARY, night), Palette.color(res, Role.ON_PRIMARY, night), 40, bell != null ? 24 : 20, null, drawable);
             mode.setImageDrawable(button);
             int id = res.getIdentifier(text, "string", ShadeHooks.SYSTEMUI);
             if (id != 0) mode.setContentDescription(res.getString(id));

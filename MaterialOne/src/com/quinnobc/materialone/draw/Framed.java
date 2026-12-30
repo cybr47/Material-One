@@ -18,6 +18,8 @@ import android.graphics.drawable.Drawable;
 final class Framed extends Drawable {
     private final Drawable art;
     private final Path path;
+    /** Drawn over the art, in pixels from the art's corner. Null for almost everything. */
+    private Path stroke;
     private final int width, height;
     /** Where the art goes, in pixels at the box's own size. */
     private final RectF place = new RectF();
@@ -64,6 +66,21 @@ final class Framed extends Drawable {
         path.transform(m, this.path);
     }
 
+    /** Adds a round-ended line over the art, from one corner towards the other, on the art's own 24 by 24 grid. */
+    Framed slash(float from, float to, float thick) {
+        float unit = place.width() / 24;
+        Paint pen = new Paint();
+        pen.setStyle(Paint.Style.STROKE);
+        pen.setStrokeCap(Paint.Cap.ROUND);
+        pen.setStrokeWidth(thick * unit);
+        Path line = new Path();
+        line.moveTo(from * unit, from * unit);
+        line.lineTo(to * unit, to * unit);
+        stroke = new Path();
+        pen.getFillPath(line, stroke);
+        return this;
+    }
+
     @Override public void draw(Canvas canvas) {
         if (art == null && path == null) return;
         Rect b = getBounds();
@@ -77,6 +94,7 @@ final class Framed extends Drawable {
             canvas.translate(place.left, place.top);
             art.setBounds(0, 0, Math.round(place.width()), Math.round(place.height()));
             art.draw(canvas);
+            if (stroke != null) canvas.drawPath(stroke, paint);
         }
         canvas.restoreToCount(save);
     }

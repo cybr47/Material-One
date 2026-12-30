@@ -189,7 +189,7 @@ final class ResourceHooks {
             case PILL: return PowerIcons.pill(res, night);
             case MASK: return PowerIcons.mask(res);
             case STATUS_TWIN: return StatusIcons.twin(res, art.name, ShadeHooks.SYSTEMUI);
-            case STATUS_GLYPH: return StatusIcons.glyph(res, art.name);
+            case STATUS_GLYPH: return art.name.contains("_ringer_") ? StatusIcons.ringer(res, art.name, ShadeHooks.SYSTEMUI) : StatusIcons.glyph(res, art.name);
             case STATUS_ARROW: return StatusIcons.nothing(res);
             case BATTERY_MARK: return batteryMark(res, art.name);
             case LOCK: return new LockGlyph(res, LOCKS.get(art.name));

@@ -16,6 +16,7 @@ import de.robv.android.xposed.XposedHelpers;
  * Pixel's status bar icons under One UI's names.
  *
  * Signal, Wi-Fi and the network label use Google's own artwork, which One UI's SystemUI still carries but never shows.
+ * The bells for vibrate and mute are One UI's own, from its volume panel.
  * The rest are Material Symbols (Rounded, filled, weight 600 and 700; Apache 2.0).
  */
 public final class StatusIcons {
@@ -30,6 +31,8 @@ public final class StatusIcons {
     private static final int[] WIFI = {0, 1, 2, 2, 3};
     /** All of One UI's status icons are this tall. */
     private static final float HEIGHT = 14;
+    /** The grid of the bells. Their ink ends up 12dp tall. */
+    private static final float BELL = 16;
     /** The tallest a network label gets. */
     private static final float LABEL = 13.4f;
     /** The Wi-Fi icon is 17dp across 16.21 units. */
@@ -144,6 +147,30 @@ public final class StatusIcons {
         RectF ink = new RectF();
         path.computeBounds(ink, true);
         return new Framed(res, path, ink, 15 / 960f, 2, HEIGHT);
+    }
+
+    /** What a bell looks like, by the end of its name in One UI's volume panel. */
+    public static final String RINGS = "mtrl", VIBRATES = "vibrate_mtrl", MUTED = "mute_mtrl";
+
+    /** One UI's bell on its 24 unit grid, this many dp across. Null when this SystemUI doesn't have it. */
+    public static Drawable bell(Resources res, String which, String packageName, float size) { return bell(res, which, packageName, size, 0, 0, size); }
+
+    @SuppressLint("DiscouragedApi")
+    private static Drawable bell(Resources res, String which, String packageName, float size, float left, float right, float height) {
+        int id = res.getIdentifier("tw_ic_audio_noti_" + which, "drawable", packageName);
+        Drawable art = id == 0 ? null : res.getDrawable(id, null);
+        if (art == null) return null;
+        Framed bell = new Framed(res, art.mutate(), left, right, height, size, size, -1);
+        // One UI's volume panel lays the line over the muted bell itself, so it can move.
+        return MUTED.equals(which) ? bell.slash(4.9f, 19.1f, 1.5f) : bell;
+    }
+
+    /** The same at the size of the others, trimmed to its ink. */
+    public static Drawable ringer(Resources res, String name, String packageName) {
+        boolean muted = name.endsWith("silent");
+        float unit = BELL / 24, left = muted ? 4 : 2.15f, right = muted ? 19.86f : 21.8f;
+        Drawable bell = bell(res, muted ? MUTED : VIBRATES, packageName, BELL, 2 - left * unit, 2 - (24 - right) * unit, HEIGHT);
+        return bell != null ? bell : glyph(res, name);
     }
 
     /** A pixel wide and empty, so the icon it used to sit on decides the size. */
