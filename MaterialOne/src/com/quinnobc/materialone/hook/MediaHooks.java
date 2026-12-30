@@ -130,7 +130,7 @@ final class MediaHooks {
         XposedHelpers.findField(filter, "Companion");
 
         // (background, action, modifier, modifier, alignment, size, editing, on click, index, animation, offset, composer, ...)
-        String playName = "OneUI90SemanticActionPlayPauseButton-XW6_AVw", skipName = "OneUI90SemanticActionButton-XW6_AVw";
+        String playName = Calls.coded(owner, "OneUI90SemanticActionPlayPauseButton"), skipName = Calls.coded(owner, "OneUI90SemanticActionButton");
         Calls.hook(owner, playName, new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
                 play = param.args;
