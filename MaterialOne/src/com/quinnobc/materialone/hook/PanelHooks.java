@@ -598,7 +598,8 @@ final class PanelHooks {
             List<Field> held = new ArrayList<>();
             for (int i = 0; i < 40; i++) {
                 Field each = XposedHelpers.findFieldIfExists(type, "f$" + i);
-                if (each == null) break;
+                // Numbers can be missing: the compiler leaves a field out when it holds a constant.
+                if (each == null) continue;
                 if (compose.state.isAssignableFrom(each.getType())) held.add(each);
             }
             return held;
