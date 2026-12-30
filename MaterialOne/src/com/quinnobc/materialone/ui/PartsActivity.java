@@ -30,7 +30,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
-import java.util.function.IntConsumer;
+import java.util.function.IntFunction;
 
 /** One group of switches, or the troubleshooting page. */
 public final class PartsActivity extends Page {
@@ -171,37 +171,26 @@ public final class PartsActivity extends Page {
     /** Which icon the slider is for. Stays while the page is open. */
     private int sizing = IconSize.ALL;
 
-    /** A menu with every status bar icon, and a slider for the one that's picked. */
+    /** A menu with every status bar icon, and two sliders for the one that's picked. */
     private View sizes(boolean usable) {
         LinearLayout row = row();
         row.setOrientation(LinearLayout.VERTICAL);
         row.setGravity(Gravity.START);
-        row.addView(text("Status bar icon size", 16, 500, Role.ON_SURFACE));
+        row.addView(text("Status bar icon size and height", 16, 500, Role.ON_SURFACE));
         row.addView(text("For all icons at once, or for one of them on top of that. Works right away", 14, 400, Role.ON_SURFACE_VARIANT), margins(0, 2, 0, 12));
 
-        TextView label = text("", 14, 500, Role.ON_SURFACE);
-        label.setGravity(Gravity.END);
         TextView[] pick = new TextView[1];
-        SliderView[] slider = new SliderView[1];
+        Adjust[] both = new Adjust[2];
         Runnable show = () -> {
-            int size = size(sizing);
             pick[0].setText(IconSize.NAMES[sizing] + "  ▾");
-            label.setText(worded(size));
-            slider[0].show((size + IconSize.MOST) / (2f * IconSize.MOST));
-            slider[0].setContentDescription("Size of " + IconSize.NAMES[sizing]);
-            slider[0].setStateDescription(worded(size));
+            for (Adjust each : both) each.show();
         };
-        IntConsumer save = size -> {
-            prefs.edit().putInt(IconSize.key(sizing), Math.max(-IconSize.MOST, Math.min(IconSize.MOST, size))).apply();
-            show.run();
-            changed(IconSize.key(sizing));
-        };
-        slider[0] = new SliderView(this, 0.5f, f -> label.setText(worded(tenths(f))), f -> save.accept(tenths(f)));
         pick[0] = button("", false, () -> {
             PopupMenu menu = new PopupMenu(this, pick[0]);
             for (int i = 0; i < IconSize.NAMES.length; i++) {
-                int size = size(i);
-                menu.getMenu().add(0, i, i, IconSize.NAMES[i] + (size == 0 ? "" : "  ·  " + worded(size)));
+                String words = "";
+                for (Adjust each : both) if (each.value(i) != 0) words += "  ·  " + each.worded(each.value(i));
+                menu.getMenu().add(0, i, i, IconSize.NAMES[i] + words);
             }
             menu.setOnMenuItemClickListener(item -> {
                 sizing = item.getItemId();
@@ -210,39 +199,76 @@ public final class PartsActivity extends Page {
             });
             menu.show();
         });
-
-        LinearLayout top = new LinearLayout(this);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        top.addView(pick[0]);
-        top.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(top, new LinearLayout.LayoutParams(-1, -2));
-        row.addView(slider[0], margins(0, 8, 0, 8));
-
-        // A tenth is less than a finger can do on the slider.
-        LinearLayout steps = new LinearLayout(this);
-        TextView less = button("− 0.1", false, () -> save.accept(size(sizing) - 1)), more = button("+ 0.1", false, () -> save.accept(size(sizing) + 1)),
-                back = button("Reset", false, () -> save.accept(0));
-        less.setContentDescription("Smaller by 0.1 dp");
-        more.setContentDescription("Bigger by 0.1 dp");
-        for (TextView each : new TextView[]{less, more, back}) {
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
-            if (each != less) p.setMarginStart(dp(8));
-            steps.addView(each, p);
-        }
-        row.addView(steps, new LinearLayout.LayoutParams(-1, -2));
+        row.addView(pick[0]);
+        both[0] = new Adjust(row, "Size", "Smaller", "Bigger", IconSize.MOST, IconSize::key, tenths -> String.format(Locale.US, "%+.1f dp", tenths / 10f), usable);
+        both[1] = new Adjust(row, "Up and down", "Down", "Up", IconSize.FURTHEST, IconSize::liftKey, tenths -> String.format(Locale.US, "%.1f dp %s", Math.abs(tenths) / 10f, tenths > 0 ? "up" : "down"), usable);
         show.run();
         if (!usable) {
             row.setAlpha(0.38f);
-            for (View each : new View[]{pick[0], slider[0], less, more, back}) each.setEnabled(false);
+            pick[0].setEnabled(false);
         }
         return row;
     }
 
-    private int size(int icon) { return prefs.getInt(IconSize.key(icon), 0); }
+    /** A slider with buttons for a tenth of a dp, which is less than a finger can do. */
+    private final class Adjust {
+        private final String what;
+        private final int most;
+        private final IntFunction<String> key, words;
+        private final TextView label;
+        private final SliderView slider;
 
-    private static int tenths(float fraction) { return Math.round((fraction * 2 - 1) * IconSize.MOST); }
+        Adjust(LinearLayout into, String what, String less, String more, int most, IntFunction<String> key, IntFunction<String> words, boolean usable) {
+            this.what = what;
+            this.most = most;
+            this.key = key;
+            this.words = words;
+            label = text("", 14, 500, Role.ON_SURFACE);
+            label.setGravity(Gravity.END);
+            slider = new SliderView(PartsActivity.this, 0.5f, f -> say(tenths(f)), f -> save(tenths(f)));
 
-    private static String worded(int tenths) { return tenths == 0 ? "As designed" : String.format(Locale.US, "%+.1f dp", tenths / 10f); }
+            LinearLayout top = new LinearLayout(PartsActivity.this);
+            top.setGravity(Gravity.CENTER_VERTICAL);
+            top.addView(text(what, 14, 500, Role.ON_SURFACE_VARIANT));
+            top.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
+            into.addView(top, margins(0, 16, 0, 0));
+            into.addView(slider, margins(0, 8, 0, 8));
+            LinearLayout steps = new LinearLayout(PartsActivity.this);
+            TextView down = button("− 0.1", false, () -> save(value(sizing) - 1)), up = button("+ 0.1", false, () -> save(value(sizing) + 1)), back = button("Reset", false, () -> save(0));
+            down.setContentDescription(less + " by 0.1 dp");
+            up.setContentDescription(more + " by 0.1 dp");
+            for (TextView each : new TextView[]{down, up, back}) {
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
+                if (each != down) p.setMarginStart(dp(8));
+                steps.addView(each, p);
+                each.setEnabled(usable);
+            }
+            slider.setEnabled(usable);
+            into.addView(steps, new LinearLayout.LayoutParams(-1, -2));
+        }
+
+        int value(int icon) { return prefs.getInt(key.apply(icon), 0); }
+
+        String worded(int tenths) { return tenths == 0 ? "As designed" : words.apply(tenths); }
+
+        private int tenths(float fraction) { return Math.round((fraction * 2 - 1) * most); }
+
+        private void say(int tenths) { label.setText(worded(tenths)); }
+
+        private void save(int tenths) {
+            prefs.edit().putInt(key.apply(sizing), Math.max(-most, Math.min(most, tenths))).apply();
+            show();
+            changed(key.apply(sizing));
+        }
+
+        void show() {
+            int now = value(sizing);
+            say(now);
+            slider.show((now + most) / (2f * most));
+            slider.setContentDescription(what + ", " + IconSize.NAMES[sizing]);
+            slider.setStateDescription(worded(now));
+        }
+    }
 
     private static int percent(float fraction) { return Math.round(fraction * 30) * 5; }
 
@@ -301,7 +327,7 @@ public final class PartsActivity extends Page {
 
         page.addView(heading("Start from scratch"));
         block(page, Collections.singletonList(action("Reset all switches", "Everything back to how it was after installing", "Reset", () -> new AlertDialog.Builder(this)
-                .setMessage("Put all switches, the tint strength and the icon sizes back to how they were after installing?")
+                .setMessage("Put all switches, the tint strength and the status bar icons back to how they were after installing?")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Reset", (d, w) -> reset())
                 .show())));
@@ -311,7 +337,7 @@ public final class PartsActivity extends Page {
         SharedPreferences.Editor edit = prefs.edit();
         for (Parts.Group group : Parts.GROUPS) for (Parts.Part part : group.parts) edit.remove(part.key);
         for (String card : Glance.CARDS) edit.remove(card);
-        for (int i = 0; i < IconSize.NAMES.length; i++) edit.remove(IconSize.key(i));
+        for (int i = 0; i < IconSize.NAMES.length; i++) edit.remove(IconSize.key(i)).remove(IconSize.liftKey(i));
         edit.remove(Prefs.SHADE_STRENGTH).remove(Prefs.SEARCH_STYLE).remove(Prefs.MASTER).apply();
         GlanceProvider.changed(this);
         changed(null);
