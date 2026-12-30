@@ -68,6 +68,19 @@ final class LightPanel {
     private static final String[][] TILES = {{"tilebox.QuickTileBoxGridKt", "QuickTileBoxGrid"}, {"base.spannablegrid.SpannableGridTileKt", "QuickSettingGridTile"},
             {"tiles.QuickTileKt", "QuickTile"}, {"common.uielement.SecQsSwitchKt", "SecQsSwitch"}};
 
+    /** Where the lines between two rows, or two buttons, are a fixed white. Named like {@link #PLACES}. */
+    private static final Object[][] LINES = {
+            {"details.SecBrightnessDetailSceneKt", 0}, {"details.SecBrightnessDetailSceneKt", "BrightBarDetailCommandButtons"},
+            {"details.rotation.RotationDetailContentKt", "RotationLockDetailContent"}, {"details.DetailContentKt", "DetailContent"},
+            {"details.DetailPageKt", 10}, {"details.DndDetailPageKt", 4}, {"details.dnd.DndDetailContentKt", "DndItem"},
+            {"details.ViewDetailPageKt", "DetailContent"}, {"details.ViewDetailPageKt", "ViewDetailPage$ViewDetailPageCardBody"},
+            {"details.screenprivacy.ScreenPrivacyDetailContentKt", "OptionItem"}, {"details.screenprivacy.ScreenPrivacyDetailContentKt", "ScreenPrivacyDetailContent"},
+            {"details.soundcraft.SoundCraftMainKt", "DetailCommandButtons"}, {"details.soundcraft.AudioEffectBoxKt", 0}, {"details.soundcraft.NoiseControlBoxKt", "NoiseControlBox"},
+            {"available.AvailableGridTilesKt", "DividerContent"},
+    };
+    /** The strengths One UI gives those lines. */
+    private static final int FAINTEST = 0x29, STRONGEST = 0x4D;
+
     private static WeakReference<Object> blur = new WeakReference<>(null), icons = new WeakReference<>(null);
     private static boolean told;
 
@@ -81,6 +94,7 @@ final class LightPanel {
         Entry.guard("shade status icons", () -> statusIcons(loader));
         Entry.guard("shade header colors", () -> header(loader));
         Entry.guard("quick panel text", () -> fixedWhites(loader));
+        Entry.guard("quick panel lines", () -> lines(loader));
         Entry.guard("player without artwork", () -> player(loader));
         Entry.guard("sound page boxes", () -> soundBoxes(loader));
     }
@@ -246,6 +260,57 @@ final class LightPanel {
                     XposedHelpers.setLongField(param.thisObject, "f$0", PanelHooks.Compose.pack(swap(color, theme)));
                 });
             }
+        });
+    }
+
+    /** How deep we are in {@link #LINES}. */
+    private static int between;
+    private static boolean loggedLine;
+
+    /** A line is either a divider or a box filled with one colour. The other things in these places are left alone. */
+    private static void lines(ClassLoader loader) throws ReflectiveOperationException {
+        PanelHooks.Theme theme = new PanelHooks.Theme(loader, new PanelHooks.Compose(loader));
+        List<String> missing = new ArrayList<>();
+        for (Object[] place : LINES) {
+            boolean numbered = place[1] instanceof Integer;
+            String method = numbered ? "invoke" : (String) place[1];
+            Class<?> owner = XposedHelpers.findClassIfExists(QP + place[0] + (numbered ? LAMBDA + place[1] : ""), loader);
+            if (owner == null || XposedBridge.hookAllMethods(owner, method, new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) { between++; }
+
+                @Override protected void afterHookedMethod(MethodHookParam param) { between--; }
+            }).isEmpty()) {
+                missing.add(place[0] + " " + place[1]);
+                continue;
+            }
+            ShadeHooks.unInline(owner, method);
+        }
+        if (!missing.isEmpty()) Entry.log("quick panel lines: not on this SystemUI: " + missing);
+
+        // (modifier, colour, shape)
+        Calls.hook(XposedHelpers.findClass("androidx.compose.foundation.BackgroundKt", loader), "background-bw27NRU", new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam param) { if (between > 0) line(param, 1, theme); }
+        });
+        // (modifier, thickness, colour, composer, changed, default)
+        Calls.hook(XposedHelpers.findClass("androidx.compose.material3.DividerKt", loader), "HorizontalDivider-9IZ8Weo", new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam param) {
+                if (between == 0) return;
+                line(param, 2, theme);
+                // One UI tells Compose that this colour never changes. See recheck.
+                param.args[4] = (Integer) param.args[4] & ~(7 << 7);
+            }
+        });
+    }
+
+    private static void line(XC_MethodHook.MethodHookParam param, int at, PanelHooks.Theme theme) {
+        Entry.guardOnce("quick panel lines", () -> {
+            long packed = (Long) param.args[at];
+            int color = PanelHooks.Compose.unpack(packed);
+            if ((packed & 0xFFFFFFFFL) != 0 || !whitish(color) || Color.alpha(color) < FAINTEST || Color.alpha(color) > STRONGEST) return;
+            param.args[at] = PanelHooks.Compose.pack(swap(color, theme));
+            if (loggedLine || (Long) param.args[at] == packed) return;
+            loggedLine = true;
+            Entry.log("quick panel lines on a light sheet");
         });
     }
 
