@@ -17,6 +17,7 @@ import com.quinnobc.materialone.core.Role;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
+import java.lang.reflect.Field;
 import java.lang.reflect.Member;
 import java.lang.reflect.Method;
 
@@ -170,6 +171,16 @@ final class ShadeHooks {
                 Entry.guard("tile color", () -> param.setResult(tile(param.thisObject, (Integer) param.getResult())));
             }
         }));
+        Entry.guard("first tile color", () -> {
+            // One UI only works the colour out after Android has reported the wallpaper's colours. Until then it's a plain black, in light mode too.
+            Class<?> repository = XposedHelpers.findClass(TILE_COLOR.substring(0, TILE_COLOR.indexOf('$')), loader);
+            Field changed = XposedHelpers.findField(repository, "wallPaperColorChanged");
+            Method emit = Calls.find(changed.getType(), "tryEmit", Object.class);
+            Object unit = XposedHelpers.getStaticObjectField(XposedHelpers.findClass("kotlin.Unit", loader), "INSTANCE");
+            XposedBridge.hookAllConstructors(repository, new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) { Entry.guard("first tile color", () -> emit.invoke(changed.get(param.thisObject), unit)); }
+            });
+        });
     }
 
     /** In dark mode, quick settings pulled over the lock screen, the PIN pad and apps over the lock screen all stay stock. */
