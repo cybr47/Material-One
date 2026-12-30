@@ -83,9 +83,13 @@ final class HomeBars {
 
     /** Each of its screens reports here when it comes to the front, and says whether the wallpaper is right behind the bars. */
     private static void screens(ClassLoader loader) {
-        Class<?> face = XposedHelpers.findClass("com.honeyspace.common.interfaces.WhiteBgColorUpdater", loader), own = XposedHelpers.findClass("a6.g", loader);
-        // A scrambled name, only good for this One UI Home.
-        if (!face.isAssignableFrom(own)) throw new NoClassDefFoundError("WhiteBgColorUpdater");
+        Class<?> face = XposedHelpers.findClass("com.honeyspace.common.interfaces.WhiteBgColorUpdater", loader), own = null;
+        // Scrambled names: the Fold's One UI Home, then the S25's.
+        for (String name : new String[]{"a6.g", "b6.e"}) {
+            Class<?> found = XposedHelpers.findClassIfExists(name, loader);
+            if (found != null && found != face && face.isAssignableFrom(found)) own = found;
+        }
+        if (own == null) throw new Unfit("this One UI Home doesn't say what's behind the navigation buttons, so they go by dark mode");
         // (window, 3 for the buttons, wallpaper behind it, never mind the wallpaper, which screen)
         Calls.hook(own, "changeWhiteBgSystemUIColor", new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
