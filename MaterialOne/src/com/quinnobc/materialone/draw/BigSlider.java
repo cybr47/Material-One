@@ -7,9 +7,9 @@ import android.graphics.Path;
 import com.quinnobc.materialone.core.Palette;
 
 /**
- * Pixel's slider: a thick track cut in two by a tall handle. On the volume bars the icon sits at the start of the filled part, so that
- * part never gets shorter than the icon needs. A "free" one has its icon elsewhere, and its handle goes all the way. The brightness bar
- * is one of those: its {@link Sun} is at the other end.
+ * Pixel's slider: a thick track cut in two by a tall handle. A bar with a fixed icon at the start of the filled part never lets that
+ * part get shorter than the icon needs. A "free" one has its icon elsewhere, or one that moves, and its handle goes all the way. The
+ * brightness bar is one of those: its {@link Sun} is at the other end.
  */
 public final class BigSlider {
     private static final Paint PAINT = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -18,8 +18,14 @@ public final class BigSlider {
 
     private BigSlider() {}
 
+    /** The end of the filled part to the start of the empty one, in dp. */
+    public static final float BETWEEN = 2 * GAP + HANDLE;
+
+    /** Too short for a handle, so it's drawn as one square. */
+    public static boolean square(float length, float thickness) { return length < thickness * 1.4f; }
+
     /** Where the filled part ends, measured from the start of the bar. */
-    static float filled(float length, float thickness, float fraction, float dp, boolean free) {
+    public static float filled(float length, float thickness, float fraction, float dp, boolean free) {
         return handle(length, thickness, fraction, dp, free) - (HANDLE / 2 + GAP) * dp;
     }
 
@@ -29,10 +35,13 @@ public final class BigSlider {
         return Math.min(min, max) + Math.max(0, max - min) * Math.max(0, Math.min(1, fraction));
     }
 
-    /** UI thread only. {@code reversed} is for right-to-left. Vertical bars fill from the bottom. */
+    /**
+     * UI thread only. {@code reversed} is for right-to-left. Vertical bars fill from the bottom. {@code free} is for a bar whose icon makes
+     * room for the handle.
+     */
     public static void draw(Canvas canvas, float width, float height, float fraction, boolean vertical, boolean reversed,
-            int fill, int track, int handle, float dp) {
-        draw(canvas, width, height, fraction, vertical, reversed, fill, track, handle, dp, 0, false);
+            int fill, int track, int handle, float dp, boolean free) {
+        draw(canvas, width, height, fraction, vertical, reversed, fill, track, handle, dp, 0, free);
     }
 
     private static final Sun.Bar BAR = new Sun.Bar();
@@ -48,7 +57,7 @@ public final class BigSlider {
         BAR.onFill = onFill;
         BAR.onTrack = onTrack;
         float length = vertical ? height : width, thickness = vertical ? width : height;
-        if (length < thickness * 1.4f) {
+        if (square(length, thickness)) {
             if (keep == 0) Sun.middle(canvas, BAR, fraction);
             return;
         }
@@ -70,7 +79,7 @@ public final class BigSlider {
         } else if (reversed) {
             canvas.scale(-1, 1, width / 2, 0);
         }
-        if (length < thickness * 1.4f) {
+        if (square(length, thickness)) {
             square(canvas, length, thickness, Math.max(0, Math.min(1, fraction)), fill);
             canvas.restoreToCount(save);
             return;

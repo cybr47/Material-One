@@ -74,6 +74,7 @@ final class PanelHooks {
         PanelSizes.hook(loader);
         Entry.guard("quick panel bars", () -> bars(loader, new Compose(loader), new Ink(loader)));
         Entry.guard("quick panel bar icon", () -> barIcon(loader, new Compose(loader)));
+        Entry.guard("quick panel volume icon", () -> VolumeIcon.hook(loader, new Compose(loader), BARS));
         Entry.guard("quick panel header", () -> header(loader, new Compose(loader)));
         Entry.guard("quick panel scrolling", () -> clearHeader(loader));
     }
@@ -674,7 +675,9 @@ final class PanelHooks {
                     float w = Float.intBitsToFloat((int) (size >> 32)), h = Float.intBitsToFloat((int) size), dp = (Float) pen.density.invoke(scope);
                     boolean vertical = (Boolean) param.args[2], rtl = "Rtl".equals(((Enum<?>) param.args[3]).name());
                     Bright bright = BRIGHT.get(param.args[1]);
-                    if (bright == null) BigSlider.draw(pen.canvas(scope), w, h, progress, vertical, rtl, fill(res), track(res), handle(res), dp);
+                    VolumeIcon volume = bright == null ? VolumeIcon.of(param.args[1]) : null;
+                    if (volume != null) volume.level(w, h, progress, vertical, rtl, offInk(res), dp);
+                    if (bright == null) BigSlider.draw(pen.canvas(scope), w, h, progress, vertical, rtl, fill(res), track(res), handle(res), dp, volume != null);
                     else BigSlider.brightness(pen.canvas(scope), w, h, progress, vertical, rtl, fill(res), track(res), handle(res), sunInk(res), offInk(res), dp,
                             bright.sun(), bright.keep(compose, vertical, dp));
                     param.setResult(null);
@@ -918,7 +921,7 @@ final class PanelHooks {
     private static final Map<Class<?>, Field[]> FIELDS = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** Java makes a new copy of this list each time it's asked, and tiles ask every time they're composed. */
-    private static Field[] fields(Class<?> type) {
+    static Field[] fields(Class<?> type) {
         return FIELDS.computeIfAbsent(type, t -> {
             Field[] all = t.getDeclaredFields();
             for (Field f : all) f.setAccessible(true);
