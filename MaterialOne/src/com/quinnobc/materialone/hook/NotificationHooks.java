@@ -32,10 +32,10 @@ final class NotificationHooks {
     private static final String STATE = "materialone_block", COVERED = "materialone_covered";
 
     private static Class<?> row;
-    private static Method top, bottom, bucket, expanded, pinned;
+    private static Method top, bottom, bucket, expanded, pinned, media;
     /** The name our reason goes by, made on first use so no SystemUI class is set up early. */
     private static Object ours;
-    private static boolean loggedBlock, loggedBlur, loggedCovered, noBlurCorners;
+    private static boolean loggedBlock, loggedBlur, loggedCovered, loggedPlayer, noBlurCorners;
 
     private NotificationHooks() {}
 
@@ -49,6 +49,7 @@ final class NotificationHooks {
             bottom = Calls.find(round, "requestBottomRoundness", float.class, source, boolean.class);
             expanded = Calls.find(row, "isGroupExpanded");
             pinned = Calls.find(row, "isPinned");
+            media = ownTest();
             for (String field : new String[]{"mSmallRoundness", "mEntryAdapter", "mIsBundle", "mIsSummaryWithChildren", "mIsUserSwipingToExpandRow", "mChildrenContainer", "mRoundableState"})
                 XposedHelpers.findField(row, field);
             for (String field : new String[]{"mAttachedChildren", "mContainingNotification", "FROM_PARENT"}) XposedHelpers.findField(group, field);
@@ -222,11 +223,30 @@ final class NotificationHooks {
     /**
      * One UI puts the player next to the live cards, as one of them. It draws its own picture with its own round corners,
      * so a card that joined it had square ones against them.
+     *
+     * The notification behind it isn't the music app's but an empty one from SystemUI, without a media style, so One UI is asked first.
      */
-    private static boolean player(Object card) {
+    private static boolean player(Object card) throws ReflectiveOperationException {
+        if (media != null && (Boolean) media.invoke(null, card)) {
+            if (!loggedPlayer) Entry.log("music player card on screen");
+            return loggedPlayer = true;
+        }
         Object entry = XposedHelpers.getObjectField(card, "mEntryAdapter"), sbn = entry == null ? null : XposedHelpers.callMethod(entry, "getSbn");
         Object note = sbn == null ? null : XposedHelpers.callMethod(sbn, "getNotification");
         return note != null && (Boolean) XposedHelpers.callMethod(note, "isMediaNotification");
+    }
+
+    /** One UI's own test for a card with the player in it: static, one card in, yes or no out. */
+    private static Method ownTest() {
+        for (Class<?> c = row; c != null; c = c.getSuperclass())
+            for (Method m : c.getDeclaredMethods()) {
+                if (!m.getName().startsWith("isMediaNotification") || !java.lang.reflect.Modifier.isStatic(m.getModifiers())) continue;
+                if (m.getReturnType() != boolean.class || m.getParameterCount() != 1 || m.getParameterTypes()[0] != row) continue;
+                m.setAccessible(true);
+                return m;
+            }
+        Entry.log("no test for the music player's card");
+        return null;
     }
 
     private static boolean open(Object card) throws ReflectiveOperationException {
