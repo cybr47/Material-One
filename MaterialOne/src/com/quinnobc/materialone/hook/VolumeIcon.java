@@ -65,7 +65,7 @@ final class VolumeIcon {
                 Entry.guardOnce("quick panel volume icon", () -> {
                     // Only volume bars bring their own icon. The brightness bar's is an animation.
                     Object own = PanelHooks.field(param.thisObject, content);
-                    composing = own == null ? null : shared(own, compose, true);
+                    composing = own == null ? null : shared(inner(own, content), compose, true);
                 });
             }
 
@@ -89,6 +89,15 @@ final class VolumeIcon {
         });
     }
 
+    /** Compose puts a composable function in a wrapper, which takes the same arguments but holds none of the states. */
+    private static Object inner(Object function, Class<?> type) throws IllegalAccessException {
+        for (Field f : PanelHooks.fields(function.getClass())) {
+            Object held = f.getType() == Object.class ? f.get(function) : null;
+            if (type.isInstance(held)) return held;
+        }
+        return function;
+    }
+
     /** The bar that goes with the states this function holds. */
     private static VolumeIcon shared(Object function, PanelHooks.Compose compose, boolean make) throws IllegalAccessException {
         List<Object> states = new ArrayList<>();
@@ -98,7 +107,7 @@ final class VolumeIcon {
         }
         VolumeIcon found = null;
         for (Object held : states) if (found == null) found = BY_STATE.get(held);
-        if (found == null && make && !states.isEmpty()) found = new VolumeIcon();
+        if (found == null && make) found = new VolumeIcon();
         if (found != null) for (Object held : states) BY_STATE.put(held, found);
         return found;
     }
