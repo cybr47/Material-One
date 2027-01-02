@@ -4,6 +4,12 @@
         <item>com.android.settings</item>
         <item>com.android.systemui</item>
         <item>com.sec.android.app.launcher</item>
+        <!-- Biometrics: the fingerprint and PIN prompt in apps -->
+        <item>com.samsung.android.biometrics.app.setting</item>
+        <!-- Samsung capture: the bar after a screenshot -->
+        <item>com.samsung.android.app.smartcapture</item>
+        <!-- Wallpaper and style: a row that goes to the lock screen page in the app -->
+        <item>com.samsung.android.app.dressroom</item>
         <!-- System Framework -->
         <item>android</item>
     </string-array>

@@ -56,10 +56,10 @@ final class PanelHooks {
     private static final String HEADER = QP + "panel.SecQuickSettingHeaderKt";
     private static final String CLICK = "androidx.compose.foundation.ClickableKt";
     /**
-     * The one wide tile where Google fills just the icon. One UI has more with a page behind the label, but on a Pixel
+     * The wide tiles where Google fills just the icon, because the rest opens a page. One UI has more with a page behind the label, but on a Pixel
      * those fill in completely. Tapping the icon or the label still does what it did.
      */
-    private static final String SPLIT = "Bluetooth";
+    static final List<String> SPLIT = Arrays.asList("Wifi", "Bluetooth", "MobileData", "Dnd");
 
     private static final long CLEAR = 0L;
 
@@ -67,6 +67,7 @@ final class PanelHooks {
 
     static void hook(ClassLoader loader) {
         Entry.guard("tile shape", () -> compactTiles(loader));
+        TopTiles.hook(loader);
         Entry.guard("brightness bar", () -> compactBar(loader));
         Entry.guard("shade header", () -> compactHeader(loader));
         // Each looks up only what it needs, so one missing piece can't take the others down.
@@ -109,7 +110,7 @@ final class PanelHooks {
 
     /** Solid, or an app shows through the empty part while the panel steps aside for the bar. */
     static int track(Resources res) {
-        int track = color(res, "tw_progress_color_control_normal"), panel = ShadeHooks.paper(res) ? Overrides.page(res, false) : ShadeHooks.page(res);
+        int track = color(res, "tw_progress_color_control_normal"), panel = Overrides.sheet(res, !ShadeHooks.paper(res));
         return Palette.blend(panel | 0xFF000000, track | 0xFF000000, Color.alpha(track) / 255f);
     }
 
@@ -129,7 +130,7 @@ final class PanelHooks {
                     ImageView view = (ImageView) XposedHelpers.getObjectField(param.thisObject, "tileBg");
                     Drawable oval = view == null ? null : view.getDrawable();
                     // One constructor calls the other, so this can run twice.
-                    if (oval != null && !(oval instanceof TileShape)) view.setImageDrawable(new TileShape(oval.getIntrinsicWidth()));
+                    if (oval != null && !(oval instanceof TileShape)) view.setImageDrawable(new TileShape(oval.getIntrinsicWidth(), color -> byState && color == on(view.getResources())));
                 });
             }
         });
@@ -263,7 +264,7 @@ final class PanelHooks {
 
         /** 0 is a pill, 1 a rounded square. Shapes are reused so Compose can tell nothing changed. */
         Object shape(float square) throws ReflectiveOperationException {
-            int percent = Math.round(100 * (TileShape.OFF + (TileShape.ON - TileShape.OFF) * Math.max(0, Math.min(1, square))));
+            int percent = Math.round(100 * (TileShape.OFF + (TileShape.ON - TileShape.OFF) * Math.max(0, Math.min(BOX_SQUARE, square))));
             if (shapes[percent] == null) shapes[percent] = corners.invoke(null, percent);
             return shapes[percent];
         }
@@ -357,6 +358,11 @@ final class PanelHooks {
         }
     }
 
+    /** Whether a tile's shape says that it's on. Set before the hooks go in. */
+    static boolean byState = true;
+    /** See {@link Compose#shape}: past 1 the corners go on getting smaller. */
+    private static final float BOX_SQUARE = (TileShape.OFF - 16 / 56f) / (TileShape.OFF - TileShape.ON);
+
     /** What we know about a tile while the panel is being composed. */
     private static final class Tile {
         final Object state;
@@ -373,10 +379,12 @@ final class PanelHooks {
     /** The circle behind one tile's icon. */
     private static final class Spot {
         final Tile tile;
-        /** Only a wide Bluetooth tile still shows it. Everywhere else the whole tile is the button. */
+        /** Only a wide tile that has a page shows it. Everywhere else the whole tile is the button. */
         final boolean shown;
+        /** How much more room there is around the picture, or NaN where One UI leaves none. */
+        final float around;
 
-        Spot(Tile tile, boolean shown) { this.tile = tile; this.shown = shown; }
+        Spot(Tile tile, boolean shown, float around) { this.tile = tile; this.shown = shown; this.around = around; }
     }
 
     private static final Map<String, Tile> BY_ID = new HashMap<>();
@@ -424,6 +432,15 @@ final class PanelHooks {
                 Entry.guard("quick panel icons", () -> {
                     Object color = param.args[1] == null ? null : field(param.args[1], compose.state);
                     icon = color == null ? null : SPOTS.get(color);
+                    if (icon == null || icon.around == 0) return;
+                    float now = (Float) param.args[8];
+                    int last = param.args.length - 1;
+                    // Compose runs it again by itself when the tile changes, with what it was given here the first time. It marks that with the lowest bit.
+                    if (((Integer) param.args[last - 1] & 1) != 0) return;
+                    // A bit in the last number says that this one was left out.
+                    boolean none = Float.isNaN(now) || ((Integer) param.args[last] & 0x100) != 0;
+                    param.args[8] = (none ? 0 : now) + icon.around;
+                    param.args[last] = (Integer) param.args[last] & ~0x100;
                 });
             }
 
@@ -569,7 +586,7 @@ final class PanelHooks {
         String id = (String) XposedHelpers.getObjectField(quickTile, "id");
         Tile tile = BY_ID.get(id);
         if (tile == null || tile.state != state) {
-            tile = new Tile(state, SPLIT.equals(XposedHelpers.callMethod(XposedHelpers.getObjectField(quickTile, "tile"), "getTileSpec")));
+            tile = new Tile(state, SPLIT.contains(XposedHelpers.callMethod(XposedHelpers.getObjectField(quickTile, "tile"), "getTileSpec")));
             BY_ID.put(id, tile);
             BY_STATE.put(state, tile);
         }
@@ -580,12 +597,14 @@ final class PanelHooks {
         Object circle = circleOf(body, compose);
         if (circle == null) return;
         boolean shown = tile.split && !small;
+        // Pictures are 28dp in a wide tile and 32dp in a small one. One UI's fill less of their square, so they get 40 and 46.
+        float around = !PanelSizes.tall(scope) ? 0 : small ? PanelSizes.INSIDE_SMALL : PanelSizes.INSIDE;
         Spot known = SPOTS.get(circle);
-        if (known == null || known.tile != tile || known.shown != shown) SPOTS.put(circle, new Spot(tile, shown));
+        if (known == null || known.tile != tile || known.shown != shown || known.around != around) SPOTS.put(circle, new Spot(tile, shown, around));
     }
 
     /** One cell. Wider and taller tiles get the rounded square. */
-    private static boolean small(Object scope) {
+    static boolean small(Object scope) {
         long span = XposedHelpers.getLongField(scope, "spanSize");
         return (int) (span >> 32) == 1 && (int) span == 1;
     }
@@ -610,41 +629,52 @@ final class PanelHooks {
     }
 
     /**
-     * Google's tiles: a small one is a pill and a wide one a rounded square, and the colour says whether it's on. A wide
-     * Bluetooth tile fills just its icon.
+     * Google's tiles: a pill that's off turns into a rounded square when it's on. The other way to tell them apart, which came first here, is that
+     * wide ones are always square and small ones always pills. A wide tile with a page fills just its icon.
      */
     private static void fillTile(Object[] args, Compose compose, Fade fade, Theme theme) throws ReflectiveOperationException {
         long color = (Long) args[4];
+        float square = fillingSmall ? 0 : 1;
         // Whatever happens in here, the two animations below must still run, or Compose loses its place.
         try {
             theme.watch();
             Tile tile = filling == null ? null : BY_ID.get(filling);
             if (tile != null) {
                 Resources res = resources();
-                boolean whole = tile.on(compose) && !(tile.split && Color.alpha(Compose.unpack(color)) > 0);
-                color = Compose.pack(whole ? on(res) : off(res));
+                int now = tile.now(compose);
+                boolean whole = now == 2 && !(tile.split && Color.alpha(Compose.unpack(color)) > 0);
+                color = Compose.pack(whole ? on(res) : now == 0 && Overrides.exact ? Palette.alpha(Palette.color(res, Role.SURFACE, !ShadeHooks.paper(res)), 0.18f) : off(res));
+                if (byState) square = now == 2 ? 1 : 0;
             }
         } catch (Throwable t) {
             Entry.guard("tile background", () -> { throw t; });
         }
+        // Without its room for an outline the tile gets exactly the size it should have. The tray's tiles keep theirs.
+        if (filling != null) args[2] = 0f;
         args[4] = fade.to(color, args[7]);
         // Fades too, for a tile that's being resized.
-        args[5] = compose.shape(fade.to(fillingSmall ? 0f : 1f, args[7]));
+        args[5] = compose.shape(fade.to(square, args[7]));
     }
 
     private static void iconCircle(Object[] args, Spot spot, Compose compose, Fade fade, Theme theme) throws ReflectiveOperationException {
         long color = CLEAR;
+        float square = 1;
         try {
             theme.watch();
             Resources res = resources();
-            if (spot.shown) color = Compose.pack(spot.tile.on(compose) ? on(res) : Palette.alpha(offInk(res), 0.1f));
+            boolean on = spot.tile.on(compose);
+            if (spot.shown) color = Compose.pack(on ? on(res) : Overrides.exact ? Palette.mix(res, Palette.LAYER_2, !ShadeHooks.paper(res)) : Palette.alpha(offInk(res), 0.1f));
+            // Google's 16dp on a box of 56, and a circle when it's off.
+            if (byState) square = on ? BOX_SQUARE : 0;
         } catch (Throwable t) {
             Entry.guard("tile icon", () -> { throw t; });
         }
+        args[2] = 0f;
         args[3] = CLEAR;
         args[4] = fade.to(color, args[7]);
         // A circle nobody sees shouldn't trim the corners of bigger icons either.
-        args[5] = spot.shown ? compose.shape(1) : compose.square();
+        square = byState ? fade.to(square, args[7]) : 1;
+        args[5] = spot.shown ? compose.shape(square) : compose.square();
     }
 
     private static Object[] labelInk(Object label, Object composer, Class<?> picker, Class<?> tileState, Compose compose, Fade fade) throws ReflectiveOperationException {
@@ -656,8 +686,8 @@ final class PanelHooks {
         int ink = now == 2 && !tile.split ? onInk(resources()) : offInk(resources());
         if (now == 0) ink = Palette.alpha(ink, UNAVAILABLE);
         XposedHelpers.setLongField(colors, "tileLabelMainColor", fade.to(Compose.pack(ink), composer));
-        // One UI's second line is 60%, which is hard to read on a tinted tile.
-        XposedHelpers.setLongField(colors, "tileLabelSubColor", fade.to(Compose.pack(Palette.alpha(ink, 0.85f)), composer));
+        // One UI's second line is 60%, which is hard to read on a tinted tile. Google's is as strong as the first.
+        XposedHelpers.setLongField(colors, "tileLabelSubColor", fade.to(Compose.pack(Palette.alpha(ink, Overrides.exact ? 1 : 0.85f)), composer));
         return new Object[]{colors, main, sub};
     }
 

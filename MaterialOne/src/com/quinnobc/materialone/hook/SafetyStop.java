@@ -2,6 +2,8 @@ package com.quinnobc.materialone.hook;
 
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Process;
+import android.os.SystemClock;
 
 import com.quinnobc.materialone.core.Version;
 
@@ -17,10 +19,13 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
 /**
  * Switches the module off inside an app that keeps dying. Counts Java crashes everywhere, and in SystemUI and
  * the launcher also counts starts that never made it to 20 seconds, which catches native crashes and hangs.
+ *
+ * When one of those two crashes soon after it started and it's this module's doing, once is enough. LSPosed takes the second time SystemUI
+ * dies within its first minute as a reason to switch every module off, so there must not be one.
  */
 final class SafetyStop {
     private static final int CRASHES = 3, FAILED_STARTS = 4;
-    private static final long WINDOW = 5 * 60_000, SETTLED = 20_000;
+    private static final long WINDOW = 5 * 60_000, SETTLED = 20_000, YOUNG = 90_000;
 
     private final File file;
     private final String stamp;
@@ -76,10 +81,18 @@ final class SafetyStop {
                             crashes = 0;
                             firstCrash = now;
                         }
-                        crashes++;
+                        crashes = critical && SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime() < YOUNG && ours((Throwable) param.args[1]) ? CRASHES : crashes + 1;
                         write();
                     }
                 }));
+    }
+
+    /** Whether this module was in the middle of it. What went wrong first is at the bottom of the chain. */
+    static boolean ours(Throwable crash) {
+        int deep = 0;
+        for (Throwable t = crash; t != null && deep < 20; t = t.getCause(), deep++)
+            for (StackTraceElement at : t.getStackTrace()) if (at.getClassName().startsWith(Entry.PACKAGE + ".")) return true;
+        return false;
     }
 
     void watch() {

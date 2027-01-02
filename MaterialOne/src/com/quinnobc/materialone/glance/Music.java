@@ -16,23 +16,27 @@ import android.text.TextUtils;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /**
- * What's playing. Every player's notification carries a key to its session, and One UI Home hears about notifications
- * anyway, so this needs no access of its own. All calls are on the main thread.
+ * What's playing. Every player's notification carries a key to its session, and both One UI Home and SystemUI hear about
+ * notifications anyway, so this needs no access of its own. All calls are on the main thread.
  */
 final class Music {
     private final Context context;
     private final Feed.Log log;
     private final Runnable changed;
+    private final Consumer<PendingIntent> way;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<String, Player> players = new LinkedHashMap<>();
     private boolean told;
 
-    Music(Context context, Feed.Log log, Runnable changed) {
+    /** @param way what opens the player */
+    Music(Context context, Feed.Log log, Runnable changed, Consumer<PendingIntent> way) {
         this.context = context;
         this.log = log;
         this.changed = changed;
+        this.way = way;
     }
 
     private final class Player extends MediaController.Callback {
@@ -106,6 +110,6 @@ final class Music {
         Drawable icon = small == null ? null : small.loadDrawable(context);
         PendingIntent player = on.from.getNotification().contentIntent != null ? on.from.getNotification().contentIntent : on.controls.getSessionActivity();
         // Always the same key, so the next song only changes the words.
-        return new Card("music", rank, title, player == null ? null : v -> Feed.send(log, player)).add(icon == null ? note : icon, true, artist == null ? Feed.app(context, on.from.getPackageName()) : artist, player == null ? null : v -> Feed.send(log, player));
+        return new Card("music", rank, title, player == null ? null : v -> way.accept(player)).add(icon == null ? note : icon, true, artist == null ? Feed.app(context, on.from.getPackageName()) : artist, player == null ? null : v -> way.accept(player));
     }
 }

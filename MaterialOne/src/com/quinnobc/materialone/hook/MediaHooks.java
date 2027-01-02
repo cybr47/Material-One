@@ -106,7 +106,7 @@ final class MediaHooks {
         if (known) {
             // One UI's own fade between a moving and a still wave.
             float motion = movable ? XposedHelpers.getFloatField(XposedHelpers.callMethod(bar, "getTrackRenderer"), "motionActivity") : 0;
-            Squiggle.draw(canvas, cy, width, bar.getLevel() / 10000f, motion, SystemClock.uptimeMillis(), active, rest, movable, dp);
+            Squiggle.draw(canvas, cy, width, bar.getLevel() / 10000f, motion, SystemClock.uptimeMillis(), active, rest, movable, Math.min(cy, view.getHeight() - cy), dp);
         } else {
             Squiggle.plain(canvas, cy, width, rest, dp);
         }

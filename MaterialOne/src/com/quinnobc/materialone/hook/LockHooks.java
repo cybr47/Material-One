@@ -16,6 +16,7 @@ import android.view.View;
 import android.widget.ImageView;
 import android.widget.TextView;
 
+import com.quinnobc.materialone.core.Overrides;
 import com.quinnobc.materialone.core.Palette;
 import com.quinnobc.materialone.core.Role;
 import com.quinnobc.materialone.draw.PadKey;
@@ -60,18 +61,27 @@ final class LockHooks {
         Entry.guard("lock screen shortcuts", () -> shortcuts(loader));
     }
 
-    /** Each pair is a background and what goes on it. */
+    /**
+     * Each pair is a background and what goes on it. In dark mode keys are see-through on a Pixel, over the shade's sheet. One UI's screen behind them is
+     * dark in light mode as well, and there they have to be solid to stay light.
+     */
     static int key(Resources res, boolean night) {
+        if (night && Overrides.exact) return Palette.mix(res, Palette.LAYER, true);
         return night ? Palette.blend(Palette.color(res, Role.CONTAINER_HIGH, true), Palette.color(res, Role.PRIMARY_CONTAINER, true), 0.4f)
                 : Palette.blend(Palette.color(res, Role.SURFACE_BRIGHT, false), Palette.color(res, Role.PRIMARY_CONTAINER, false), 0.7f);
     }
 
-    static int keyInk(Resources res, boolean night) { return Palette.color(res, Role.ON_PRIMARY_CONTAINER, night); }
+    static int keyInk(Resources res, boolean night) { return night && Overrides.exact ? Palette.color(res, Role.ON_SURFACE, true) : Palette.color(res, Role.ON_PRIMARY_CONTAINER, night); }
 
     /** Delete, OK and emergency call: a step stronger than the numbers. */
-    static int action(Resources res, boolean night) { return Palette.color(res, night ? Role.PRIMARY_CONTAINER : Role.PRIMARY, true); }
+    static int action(Resources res, boolean night) { return night && Overrides.exact ? Palette.mix(res, Palette.LAYER_3, true) : Palette.color(res, night ? Role.PRIMARY_CONTAINER : Role.PRIMARY, true); }
 
-    static int actionInk(Resources res, boolean night) { return Palette.color(res, night ? Role.ON_PRIMARY_CONTAINER : Role.ON_PRIMARY, true); }
+    static int actionInk(Resources res, boolean night) { return night && Overrides.exact ? Palette.color(res, Role.ON_SURFACE, true) : Palette.color(res, night ? Role.ON_PRIMARY_CONTAINER : Role.ON_PRIMARY, true); }
+
+    /** Under a finger. */
+    private static int lit(Resources res, boolean night) { return Palette.color(res, night && Overrides.exact ? Role.PRIMARY_CONTAINER : Role.PRIMARY, night); }
+
+    private static int litInk(Resources res, boolean night) { return Palette.color(res, night && Overrides.exact ? Role.ON_PRIMARY_CONTAINER : Role.ON_PRIMARY, night); }
 
     private static void pad(ClassLoader loader) throws Exception {
         Class<?> number = XposedHelpers.findClass(KEYGUARD + "SecNumPadKey", loader);
@@ -203,7 +213,7 @@ final class LockHooks {
     private static void number(View key, TextView digit, TextView letters) {
         Resources res = key.getResources();
         boolean night = Palette.isNight(res);
-        wear(key, new PadKey(res, key(res, night), 0, Palette.color(res, Role.PRIMARY, night), 0, null));
+        wear(key, new PadKey(res, key(res, night), 0, lit(res, night), 0, null).with(digit));
         digit(digit);
         digit(letters);
     }
@@ -275,14 +285,13 @@ final class LockHooks {
     /** Numbers follow their key: a pressed key passes its state on to the text inside. */
     private static ColorStateList ink(Resources res) {
         boolean night = Palette.isNight(res);
-        return new ColorStateList(new int[][]{{android.R.attr.state_pressed}, {}}, new int[]{Palette.color(res, Role.ON_PRIMARY, night), keyInk(res, night)});
+        return new ColorStateList(new int[][]{{android.R.attr.state_pressed}, {}}, new int[]{litInk(res, night), keyInk(res, night)});
     }
 
     private static void button(View view, boolean enter) {
         Resources res = view.getResources();
         boolean night = Palette.isNight(res);
-        int primary = Palette.color(res, Role.PRIMARY, night), onPrimary = Palette.color(res, Role.ON_PRIMARY, night);
-        wear(view, new PadKey(res, action(res, night), actionInk(res, night), primary, onPrimary, enter ? ENTER : BACKSPACE));
+        wear(view, new PadKey(res, action(res, night), actionInk(res, night), lit(res, night), litInk(res, night), enter ? ENTER : BACKSPACE));
         // The glyph is part of the background now. The button keeps its description for TalkBack.
         if (view instanceof ImageView) ((ImageView) view).setImageDrawable(null);
         else if (view instanceof TextView) blank((TextView) view);
@@ -397,7 +406,7 @@ final class LockHooks {
                 if (!(Boolean) XposedHelpers.callMethod(manager.get(view), "isMonotoneIcon", right.getBoolean(view) ? 1 : 0)) return;
                 Resources res = view.getResources();
                 boolean night = Palette.isNight(res), on = lit.getBoolean(view);
-                circle.setColor(on ? Palette.color(res, Role.PRIMARY, night) : key(res, night));
+                circle.setColor(on ? Palette.color(res, Role.PRIMARY, night) : night && Overrides.exact ? Palette.color(res, Role.CONTAINER, true) : key(res, night));
                 ((Canvas) param.args[0]).drawCircle(((Number) cx.get(view)).floatValue(), ((Number) cy.get(view)).floatValue(), view.getWidth() / 2f, circle);
                 int ink = on ? Palette.color(res, Role.ON_PRIMARY, night) : keyInk(res, night);
                 if (((BlendModeColorFilter) icon.getColorFilter()).getColor() != ink) {

@@ -5,9 +5,16 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.drawable.Animatable;
 import android.graphics.drawable.Drawable;
+import android.icu.text.DateFormat;
+import android.text.Editable;
+import android.text.InputFilter;
+import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
+import android.view.inputmethod.EditorInfo;
 import android.widget.CheckBox;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -15,10 +22,13 @@ import android.widget.RadioButton;
 import android.widget.TextView;
 
 import com.quinnobc.materialone.R;
+import com.quinnobc.materialone.core.ClockLook;
 import com.quinnobc.materialone.core.Glance;
 import com.quinnobc.materialone.core.Prefs;
 import com.quinnobc.materialone.core.Role;
+import com.quinnobc.materialone.core.Status;
 import com.quinnobc.materialone.draw.Check;
+import com.quinnobc.materialone.draw.Ink;
 import com.quinnobc.materialone.draw.Loading;
 import com.quinnobc.materialone.draw.Wave;
 import com.quinnobc.materialone.glance.GlanceProvider;
@@ -26,7 +36,11 @@ import com.quinnobc.materialone.glance.GlanceProvider;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 
 /** One group of switches, or the troubleshooting page. */
 public final class PartsActivity extends Page {
@@ -38,7 +52,9 @@ public final class PartsActivity extends Page {
         Parts.Group group = at >= 0 && at < Parts.GROUPS.size() ? Parts.GROUPS.get(at) : null;
 
         header(page, group == null ? "Troubleshooting" : group.title);
+        screens = null;
         if (group == null) help(page);
+        else if (at == Parts.group(Prefs.CLOCK)) lock(page, group);
         else parts(page, group);
 
         if (group != null) pending();
@@ -48,6 +64,13 @@ public final class PartsActivity extends Page {
     @Override void status() {
         if (getIntent().getIntExtra(GROUP, HELP) == HELP) refresh();
         else pending();
+        if (screens != null) size();
+    }
+
+    @Override void changed(String key) {
+        if (Glance.LOCK.equals(key)) GlanceProvider.changed(this);
+        super.changed(key);
+        if (screens != null && getIntent().getIntExtra(GROUP, HELP) == Parts.group(Prefs.CLOCK)) screens();
     }
 
     private void pending() {
@@ -56,9 +79,215 @@ public final class PartsActivity extends Page {
         else notice("Restart " + list(behind) + " to see your changes", "Restart", () -> restart(behind));
     }
 
-    private void parts(LinearLayout page, Parts.Group group) {
+    // ---- the lock screen
+
+    private LockSample screens;
+    /** What's set, or while a finger is on a slider what that would be. */
+    private ClockLook look;
+    /** What changes its look with one of the settings. */
+    private View styles, colors, sliders, picker;
+    /** What the clock did the last time, and why. */
+    private TextView size;
+
+    private void lock(LinearLayout page, Parts.Group group) {
+        boolean master = off(page), on = master && prefs.getBoolean(Prefs.CLOCK, true);
+        look = ClockLook.of(prefs.getAll());
+        ImageView picture = new ImageView(this) {
+            @Override protected void onMeasure(int width, int height) { setMeasuredDimension(MeasureSpec.getSize(width), LockSample.high(MeasureSpec.getSize(width), getResources().getDisplayMetrics().density)); }
+        };
+        screens = new LockSample(getResources(), night, text("", 12, 500, Role.ON_SURFACE).getTypeface(), DateFormat.getInstanceForSkeleton("EEEMMMd", Locale.getDefault()).format(new Date()));
+        picture.setImageDrawable(screens);
+        picture.setScaleType(ImageView.ScaleType.FIT_XY);
+        picture.setContentDescription("The lock screen on its own, with At a Glance, with notifications, and with both");
+        if (!on) picture.setAlpha(0.38f);
+        page.addView(picture, margins(0, 0, 0, 16));
+
+        page.addView(heading("Clock"));
+        styles = choices("Style", FACES, ABOUT_FACES, STYLES, look.style, 104, on, i -> new ClockSample(getResources(), night, () -> look, i), i -> {
+            // The one it had may be from before there was only one of them for thin and bold.
+            prefs.edit().putInt(Prefs.CLOCK_STYLE, i).putInt(Prefs.CLOCK_WEIGHT, look.weight).apply();
+            changed(Prefs.CLOCK_STYLE);
+        });
+        colors = choices("Color", INKS, ABOUT_INKS, Ink.CHOICES, look.color, 44, on, i -> new InkSample(getResources(), night, () -> look, i), i -> {
+            prefs.edit().putInt(Prefs.CLOCK_COLOR, i).apply();
+            changed(Prefs.CLOCK_COLOR);
+        });
+        View thick = sliders(on, new Tune(Prefs.CLOCK_WEIGHT, "Thickness", look.weight, new String[]{"As thin as it gets", "Thin", "Light", "Usual", "Medium", "Bold", "As bold as it gets"}));
+        sliders = sliders(on, new Tune(Prefs.CLOCK_STRENGTH, "Intensity", look.strength, new String[]{"Nearly gray", "Pale", "A little paler", "Usual", "A little stronger", "Strong", "As strong as it gets"}),
+                new Tune(Prefs.CLOCK_SHADE, "Shade", look.shade, new String[]{"As dark as it gets", "Dark", "A little darker", "Usual", "A little lighter", "Light", "Nearly white"}));
+        picker = picker(on);
+        List<View> rows = new ArrayList<>(), glances = new ArrayList<>(), others = new ArrayList<>();
+        for (Parts.Part part : group.parts) {
+            View row = toggle(part.key, part.title, part.summary, master && (part.needs == null || on), Role.ON_SURFACE, Role.ON_SURFACE_VARIANT);
+            if (part.key.equals(Prefs.CLOCK)) rows.addAll(Arrays.asList(row, styles, thick, colors, sliders, picker));
+            else (part.key.equals(Glance.LOCK) ? glances : Prefs.CLOCK.equals(part.needs) ? rows : others).add(row);
+        }
+        block(page, rows);
+        page.addView(size = text("", 14, 500, Role.PRIMARY), margins(8, 12, 8, 0));
+        page.addView(text("Everything here works right away. Each part has its fixed place, as in the pictures. On the inner screen the large clock moves to the left half when there are notification cards, and they get the right one.", 14, 400, Role.ON_SURFACE_VARIANT), margins(8, 12, 8, 24));
+        page.addView(heading("At a Glance"));
+        glances.add(glance(on && prefs.getBoolean(Glance.LOCK, true)));
+        block(page, glances);
+        page.addView(heading("Everything else"), margins(0, 24, 0, 0));
+        block(page, others);
+        screens();
+    }
+
+    /** They show what's set right now. */
+    private void screens() {
+        look = ClockLook.of(prefs.getAll());
+        // White is just white, and another one's exactly as it was picked.
+        sliders.setVisibility(look.tints() ? View.VISIBLE : View.GONE);
+        picker.setVisibility(look.color == Prefs.CLOCK_OWN ? View.VISIBLE : View.GONE);
+        size();
+        show();
+    }
+
+    private void size() {
+        String why = look.large && prefs.getBoolean(Prefs.MASTER, true) && prefs.getBoolean(Prefs.CLOCK, true) ? running.clock() : null;
+        // It was off then, and it isn't now.
+        boolean known = why != null && !why.equals(Status.CLOCK_OFF);
+        size.setVisibility(known ? View.VISIBLE : View.GONE);
+        if (known) size.setText(why.isEmpty() ? "The last time you looked, the clock was large." : "The last time you looked, the clock was small: " + why.replaceAll("keyguard_\\w+", "a widget").replace(" is ", " was ").replace(" are ", " were ") + ".");
+    }
+
+    private void show() {
+        screens.show(look, prefs.getBoolean(Glance.LOCK, true));
+        redraw(styles);
+        redraw(colors);
+    }
+
+    private static void redraw(View view) {
+        view.invalidate();
+        if (view instanceof LinearLayout) for (int i = 0; i < ((LinearLayout) view).getChildCount(); i++) redraw(((LinearLayout) view).getChildAt(i));
+    }
+
+    /** One slider with the usual in the middle. */
+    private static final class Tune {
+        final String key, title;
+        final int now;
+        /** From one end to the other, with three on both sides of the usual. */
+        final String[] words;
+
+        Tune(String key, String title, int now, String[] words) {
+            this.key = key;
+            this.title = title;
+            this.now = now;
+            this.words = words;
+        }
+
+        /** From -100 to 100. The middle is easy to find again. */
+        static int of(float fraction) { return Math.abs(fraction - 0.5f) < 0.04f ? 0 : Math.round(fraction * 40) * 5 - 100; }
+
+        String label(int value) {
+            int far = Math.abs(value), step = far == 0 ? 0 : far <= 35 ? 1 : far < 100 ? 2 : 3;
+            return title + "  ·  " + words[3 + (value < 0 ? -step : step)];
+        }
+
+        ClockLook on(ClockLook look, int value) {
+            return key.equals(Prefs.CLOCK_WEIGHT) ? look.style(look.style, value) : key.equals(Prefs.CLOCK_STRENGTH) ? look.tint(value, look.shade) : look.tint(look.strength, value);
+        }
+    }
+
+    private View sliders(boolean usable, Tune... all) {
+        LinearLayout row = row();
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setGravity(Gravity.START);
+        for (Tune each : all) {
+            TextView label = text(each.label(each.now), 16, 500, Role.ON_SURFACE);
+            row.addView(label, margins(0, each == all[0] ? 0 : 12, 0, 0));
+            SliderView slider = new SliderView(this, (each.now + 100) / 200f, f -> {
+                label.setText(each.label(Tune.of(f)));
+                // The pictures already have it. The phone gets it when the finger lifts.
+                look = each.on(look, Tune.of(f));
+                show();
+            }, f -> {
+                SharedPreferences.Editor edit = prefs.edit().putInt(each.key, Tune.of(f));
+                if (each.key.equals(Prefs.CLOCK_WEIGHT)) edit.putInt(Prefs.CLOCK_STYLE, look.style);
+                edit.apply();
+                changed(each.key);
+            }).middle();
+            slider.setEnabled(usable);
+            slider.setContentDescription(each.title);
+            row.addView(slider, margins(0, 4, 0, 0));
+        }
+        if (!usable) row.setAlpha(0.38f);
+        return row;
+    }
+
+    /** For a color of one's own: by hand, or as a number from somewhere else. */
+    private View picker(boolean usable) {
+        LinearLayout row = row(), line = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setGravity(Gravity.START);
+        row.addView(text("Your color", 16, 500, Role.ON_SURFACE));
+        EditText code = new EditText(this);
+        boolean[] busy = {false};
+        Consumer<Integer> look = c -> {
+            this.look = this.look.color(Prefs.CLOCK_OWN, c);
+            show();
+        }, keep = c -> {
+            prefs.edit().putInt(Prefs.CLOCK_OWN_COLOR, c).apply();
+            changed(Prefs.CLOCK_OWN_COLOR);
+        };
+        Consumer<Integer> write = c -> {
+            busy[0] = true;
+            code.setText(String.format("%06X", c & 0xFFFFFF));
+            busy[0] = false;
+        };
+        ColorField field = new ColorField(this, this.look.own, c -> {
+            write.accept(c);
+            look.accept(c);
+        }, keep::accept);
+        field.setEnabled(usable);
+        field.setContentDescription("Color. You can also type its code below");
+        row.addView(field, margins(0, 12, 0, 8));
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.addView(text("Color code  #", 14, 400, Role.ON_SURFACE_VARIANT));
+        code.setTextSize(16);
+        code.setTypeface(text("", 16, 500, Role.ON_SURFACE).getTypeface());
+        code.setTextColor(color(Role.ON_SURFACE));
+        code.setBackground(shape(color(Role.SECONDARY_CONTAINER), 12, 12));
+        code.setPadding(dp(14), dp(10), dp(14), dp(10));
+        code.setSingleLine();
+        code.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        code.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        code.setFilters(new InputFilter[]{(text, from, to, into, a, b) -> text.subSequence(from, to).toString().replaceAll("[^0-9a-fA-F]", ""), new InputFilter.LengthFilter(6)});
+        code.setContentDescription("Color code, six letters and digits");
+        code.setEnabled(usable);
+        write.accept(this.look.own);
+        code.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+
+            @Override public void afterTextChanged(Editable s) {
+                if (busy[0] || s.length() != 6) return;
+                int c = 0xFF000000 | Integer.parseInt(s.toString(), 16);
+                field.set(c);
+                look.accept(c);
+                keep.accept(c);
+            }
+        });
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(112), -2);
+        p.setMarginStart(dp(8));
+        line.addView(code, p);
+        row.addView(line, margins(0, 0, 0, 0));
+        if (!usable) row.setAlpha(0.38f);
+        return row;
+    }
+
+    // ---- all the others
+
+    /** @return whether the module is on. If it isn't, this says so. */
+    private boolean off(LinearLayout page) {
         boolean master = prefs.getBoolean(Prefs.MASTER, true);
         if (!master) page.addView(text("Material One is off, so nothing here does anything right now.", 14, 400, Role.ON_SURFACE_VARIANT), margins(8, 0, 8, 16));
+        return master;
+    }
+
+    private void parts(LinearLayout page, Parts.Group group) {
+        boolean master = off(page);
         List<View> rows = new ArrayList<>();
         for (Parts.Part part : group.parts) {
             boolean usable = master && (part.needs == null || prefs.getBoolean(part.needs, true));
@@ -80,10 +309,15 @@ public final class PartsActivity extends Page {
     }
 
     private View glance(boolean usable) {
+        return next("Cards", "Weather, calendar, alarm, timers and more", usable, () -> startActivity(new Intent(this, GlanceActivity.class)));
+    }
+
+    /** Goes on somewhere else. */
+    private View next(String title, String summary, boolean usable, Runnable run) {
         LinearLayout row = row();
-        row.addView(words("Cards", "Weather, calendar, alarm, timers and more", Role.ON_SURFACE, Role.ON_SURFACE_VARIANT));
+        row.addView(words(title, summary, Role.ON_SURFACE, Role.ON_SURFACE_VARIANT));
         row.addView(glyph(R.drawable.ic_next, Role.ON_SURFACE_VARIANT));
-        if (usable) row.setOnClickListener(v -> startActivity(new Intent(this, GlanceActivity.class)));
+        if (usable) row.setOnClickListener(v -> run.run());
         else row.setAlpha(0.38f);
         return row;
     }
@@ -91,32 +325,66 @@ public final class PartsActivity extends Page {
     private static final String[] BACKGROUNDS = {"Wallpaper", "White", "Black", "Auto", "Blur"};
     private static final String[] ABOUT = {"A light or dark tint of your wallpaper's color", "White, in light and dark mode", "Black, in light and dark mode", "White in light mode, black in dark mode", "See-through, with the blur and tint of quick settings and notifications"};
 
-    /** The choices side by side, each with a small picture of the bar. */
     private View search(boolean usable) {
+        return choices("Search bar background", BACKGROUNDS, ABOUT, new int[]{0, 1, 2, 3, 4}, prefs.getInt(Prefs.SEARCH_STYLE, Prefs.SEARCH_PALETTE), 44, usable, i -> new BarSample(getResources(), night, i), i -> {
+            prefs.edit().putInt(Prefs.SEARCH_STYLE, i).apply();
+            changed(Prefs.SEARCH_STYLE);
+        });
+    }
+
+    private static final int[] STYLES = {Prefs.CLOCK_ROUND, Prefs.CLOCK_WIDE, Prefs.CLOCK_SERIF, Prefs.CLOCK_POSTER, Prefs.CLOCK_CASUAL, Prefs.CLOCK_STRIPES, Prefs.CLOCK_DOTS, Prefs.CLOCK_SHAPES, Prefs.CLOCK_DIAL, Prefs.CLOCK_WORDS};
+    private static final String[] FACES = {"Default", "Wide", "Serif", "Poster", "Casual", "Stripes", "Dots", "Shapes", "Dial", "Words"};
+    private static final String[] ABOUT_FACES = {"What a Pixel starts with. The slider below makes it thin or bold", "The same digits, but they take up most of the screen", "Soft, like in an old book", "Tall and narrow, like on a billboard", "Stuck on by hand",
+            "Cut through, more and more on the way down", "A grid of round dots, with the minutes in a second color", "Every digit on a Material shape of its own", "Two hands and twelve marks", "The time as you'd say it, in English"};
+    /** In the order of {@link Ink#CHOICES}. */
+    private static final String[] INKS = {"Auto", "Muted", "Accent", "White", "Red", "Coral", "Orange", "Amber", "Yellow", "Lime", "Green", "Mint", "Teal", "Cyan", "Sky", "Blue", "Indigo", "Violet", "Purple", "Magenta", "Pink", "Rose", "Brown", "Custom"};
+    private static final String[] ABOUT_INKS = new String[INKS.length];
+    static {
+        Arrays.setAll(ABOUT_INKS, i -> "Always " + INKS[i].toLowerCase(Locale.ENGLISH));
+        ABOUT_INKS[0] = "Your wallpaper's color, light or dark so it can be read";
+        ABOUT_INKS[1] = "A quieter tone of your wallpaper's color";
+        ABOUT_INKS[2] = "Your wallpaper's other color";
+        ABOUT_INKS[3] = "Black on a light wallpaper";
+        ABOUT_INKS[INKS.length - 1] = "Pick any color below";
+    }
+
+    private interface Picture { Sample of(int choice); }
+
+    /** Which one it is, shown by a ring and in words. */
+    private interface Choice { void mark(int choice); }
+
+    /**
+     * The choices side by side, each with a small picture.
+     *
+     * @param values the numbers they go by
+     */
+    private View choices(String title, String[] names, String[] abouts, int[] values, int now, int high, boolean usable, Picture picture, IntConsumer picked) {
         LinearLayout row = row();
         row.setOrientation(LinearLayout.VERTICAL);
         row.setGravity(Gravity.START);
-        int now = Math.max(0, Math.min(BACKGROUNDS.length - 1, prefs.getInt(Prefs.SEARCH_STYLE, Prefs.SEARCH_PALETTE)));
-        row.addView(text("Search bar background", 16, 500, Role.ON_SURFACE));
-        TextView about = text(ABOUT[now], 14, 400, Role.ON_SURFACE_VARIANT);
+        row.addView(text(title, 16, 500, Role.ON_SURFACE));
+        TextView about = text("", 14, 400, Role.ON_SURFACE_VARIANT);
         row.addView(about, margins(0, 2, 0, 12));
-        LinearLayout choices = new LinearLayout(this);
         List<View> all = new ArrayList<>();
-        for (int i = 0; i < BACKGROUNDS.length; i++) {
+        // Many of them take more than one line.
+        int each = names.length <= 5 || high > 60 ? 5 : 6;
+        LinearLayout choices = null;
+        for (int i = 0; i < names.length; i++) {
+            if (i % each == 0) {
+                choices = new LinearLayout(this);
+                row.addView(choices, margins(0, i == 0 ? 0 : 12, 0, 0));
+            }
             int pick = i;
             LinearLayout choice = column();
             choice.setGravity(Gravity.CENTER_HORIZONTAL);
-            ImageView bar = new ImageView(this);
-            BarSample sample = new BarSample(getResources(), night, i);
-            sample.setChosen(i == now);
-            bar.setImageDrawable(sample);
-            choice.addView(bar, new LinearLayout.LayoutParams(-1, dp(44)));
-            TextView name = text(BACKGROUNDS[i], 12, 500, Role.ON_SURFACE);
+            ImageView image = new ImageView(this);
+            image.setImageDrawable(picture.of(values[i]));
+            choice.addView(image, new LinearLayout.LayoutParams(-1, dp(high)));
+            TextView name = text(names[i], 12, 500, Role.ON_SURFACE);
             name.setGravity(Gravity.CENTER);
             name.setSingleLine();
             choice.addView(name, margins(0, 6, 0, 0));
-            choice.setContentDescription("Search bar background: " + BACKGROUNDS[i]);
-            choice.setSelected(i == now);
+            choice.setContentDescription(title + ": " + names[i]);
             choice.setAccessibilityDelegate(new View.AccessibilityDelegate() {
                 @Override public void onInitializeAccessibilityNodeInfo(View host, android.view.accessibility.AccessibilityNodeInfo info) {
                     super.onInitializeAccessibilityNodeInfo(host, info);
@@ -126,20 +394,31 @@ public final class PartsActivity extends Page {
                 }
             });
             if (usable) choice.setOnClickListener(v -> {
-                prefs.edit().putInt(Prefs.SEARCH_STYLE, pick).apply();
-                about.setText(ABOUT[pick]);
-                for (int j = 0; j < all.size(); j++) {
-                    all.get(j).setSelected(j == pick);
-                    ((BarSample) ((ImageView) ((LinearLayout) all.get(j)).getChildAt(0)).getDrawable()).setChosen(j == pick);
-                }
-                changed(Prefs.SEARCH_STYLE);
+                ((Choice) row.getTag()).mark(pick);
+                picked.accept(values[pick]);
             });
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
-            if (i > 0) p.setMarginStart(dp(8));
+            if (i % each > 0) p.setMarginStart(dp(8));
             choices.addView(choice, p);
             all.add(choice);
         }
-        row.addView(choices, new LinearLayout.LayoutParams(-1, -2));
+        // The last line is as wide as the others, with nothing at the end.
+        for (int i = names.length; i % each != 0; i++) {
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, 1, 1);
+            p.setMarginStart(dp(8));
+            choices.addView(new View(this), p);
+        }
+        Choice mark = pick -> {
+            about.setText(abouts[pick]);
+            for (int j = 0; j < all.size(); j++) {
+                all.get(j).setSelected(j == pick);
+                ((Sample) ((ImageView) ((LinearLayout) all.get(j)).getChildAt(0)).getDrawable()).setChosen(j == pick);
+            }
+        };
+        row.setTag(mark);
+        int at = 0;
+        for (int i = 0; i < values.length; i++) if (values[i] == now) at = i;
+        mark.mark(at);
         if (!usable) row.setAlpha(0.38f);
         return row;
     }
@@ -230,7 +509,9 @@ public final class PartsActivity extends Page {
         SharedPreferences.Editor edit = prefs.edit();
         for (Parts.Group group : Parts.GROUPS) for (Parts.Part part : group.parts) edit.remove(part.key);
         for (String card : Glance.CARDS) edit.remove(card);
-        edit.remove(Prefs.SHADE_STRENGTH).remove(Prefs.SEARCH_STYLE).remove(Prefs.MASTER).apply();
+        for (String choice : new String[]{Prefs.SHADE_STRENGTH, Prefs.SEARCH_STYLE, Prefs.MASTER}) edit.remove(choice);
+        for (String choice : Prefs.CLOCK_CHOICES) edit.remove(choice);
+        edit.apply();
         GlanceProvider.changed(this);
         changed(null);
         toast("Done. Restart the apps to see it.");

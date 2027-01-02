@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.quinnobc.materialone" android:versionCode="39" android:versionName="0.32">
+    package="com.quinnobc.materialone" android:versionCode="51" android:versionName="0.41.2">
     <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="37" />
     <!-- So only this app can ask the hooked ones how they are. See hook/Link.java. -->
     <permission android:name="com.quinnobc.materialone.permission.STATUS" android:protectionLevel="signature" />
@@ -9,6 +9,9 @@
         <package android:name="com.android.systemui" />
         <package android:name="com.android.settings" />
         <package android:name="com.sec.android.app.launcher" />
+        <package android:name="com.samsung.android.biometrics.app.setting" />
+        <package android:name="com.samsung.android.app.smartcapture" />
+        <package android:name="com.samsung.android.app.dressroom" />
     </queries>
     <application android:label="Material One" android:icon="@mipmap/ic_launcher"
         android:theme="@style/App" android:allowBackup="false" android:enableOnBackInvokedCallback="true">

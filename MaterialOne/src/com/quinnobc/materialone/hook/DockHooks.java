@@ -46,6 +46,12 @@ final class DockHooks {
     private static Class<?> popup;
     private static String told = "";
 
+    /**
+     * In dp. The dock goes down by this much, so there's as much room from the last row of apps to the page dots as from there to the dock, and from the dock to the search bar.
+     * Without navigation buttons all rows are a bit taller.
+     */
+    private static final float LOWER = 10.5f, LOWER_GESTURES = 12.8f;
+
     private DockHooks() {}
 
     static void hook(ClassLoader loader) throws Exception {
@@ -58,10 +64,12 @@ final class DockHooks {
                     if (room == 0 || !"HOTSEATBAR".equals(((Enum<?>) param.args[2]).name())) return;
                     boolean done = false;
                     try {
-                        Object bottom = XposedHelpers.callMethod(param.thisObject, "D");
-                        int stock = (Integer) XposedHelpers.callMethod(bottom, "getValue"), under = bottom(param.args[1]);
+                        Object bottom = XposedHelpers.callMethod(param.thisObject, "D"), top = XposedHelpers.callMethod(param.thisObject, "H");
+                        int stock = (Integer) XposedHelpers.callMethod(bottom, "getValue"), under = bottom(param.args[1]), over = (Integer) XposedHelpers.callMethod(top, "getValue");
                         if (stock != under) throw new IllegalStateException("dock padding is " + stock + ", not " + under);
-                        XposedHelpers.callMethod(bottom, "setValue", stock + room);
+                        int lower = lower((Context) param.args[0], under);
+                        XposedHelpers.callMethod(top, "setValue", over + lower);
+                        XposedHelpers.callMethod(bottom, "setValue", stock + room - lower);
                         done = true;
                     } finally {
                         // Without this part the others have to stop too.
@@ -136,7 +144,8 @@ final class DockHooks {
         // Of all the docks only the cover screen's asks about the search bar.
         if (type != null) for (Constructor<?> c : type.getDeclaredConstructors()) {
             Class<?>[] p = c.getParameterTypes();
-            if (p.length == 6 && p[0] == Context.class && p[2].isEnum() && p[4] == calculator && p[5] == settings && XposedHelpers.findMethodExactIfExists(type, "D") != null) return type;
+            if (p.length == 6 && p[0] == Context.class && p[2].isEnum() && p[4] == calculator && p[5] == settings && XposedHelpers.findMethodExactIfExists(type, "D") != null
+                    && XposedHelpers.findMethodExactIfExists(type, "H") != null) return type;
         }
         throw new IllegalStateException("this One UI Home has another dock, the search bar stays above it");
     }
@@ -158,10 +167,22 @@ final class DockHooks {
         return fraction == 0 ? 0 : Math.round(res.getFraction(fraction, screen.y, 1));
     }
 
+    private static int lower(Context context, int under) {
+        float dp = context.getResources().getDisplayMetrics().density;
+        return Math.round((under < 32 * dp ? LOWER_GESTURES : LOWER) * dp);
+    }
+
+    /** Half way from the last row of apps to the dock, from the top of the home screen. NaN where the two aren't ours to place. */
+    static float betweenAppsAndDock(View bar, View home) {
+        // Only while the bar is where we put it: not on the inner screen, and not in landscape.
+        if (area == 0 || home.getWidth() > home.getHeight() || ((ViewGroup.MarginLayoutParams) bar.getLayoutParams()).bottomMargin >= area) return Float.NaN;
+        return home.getHeight() - area - inset + lower(home.getContext(), inset) / 2f;
+    }
+
     /** Whether a touch on the dock is in the part that belongs to the search bar. With a folder open any touch closes it, so that stays. */
     static boolean onBar(View dock, float y) throws IllegalAccessException {
         // Anything else is a dock that hasn't been given its new height, on this screen or at all.
-        if (area == 0 || Math.abs(dock.getHeight() - area - inset) > 2 || y < area - added) return false;
+        if (area == 0 || Math.abs(dock.getHeight() - area - inset) > 2 || y < area - added + lower(dock.getContext(), inset)) return false;
         return !popup.isInstance(state.get(model.get(dock)));
     }
 
@@ -169,9 +190,11 @@ final class DockHooks {
     private static void watch(View bar) {
         if (bar.getTag(KEY) != null) return;
         int[] skipped = {0};
+        HomeDots ours = new HomeDots(bar);
         ViewTreeObserver.OnPreDrawListener look = () -> {
             boolean[] moved = {false};
             Entry.guardOnce("page dots above the dock", () -> moved[0] = dots(bar));
+            Entry.guardOnce("page dots", ours::look);
             // A frame with the dots in the old place isn't shown, unless One UI ever keeps putting them back.
             skipped[0] = moved[0] ? skipped[0] + 1 : 0;
             return !moved[0] || skipped[0] > 3;
@@ -183,6 +206,7 @@ final class DockHooks {
 
             @Override public void onViewDetachedFromWindow(View v) {
                 v.getViewTreeObserver().removeOnPreDrawListener(look);
+                ours.done();
                 v.removeOnAttachStateChangeListener(this);
                 v.setTag(KEY, null);
             }
@@ -202,7 +226,7 @@ final class DockHooks {
         ViewGroup.MarginLayoutParams p = (ViewGroup.MarginLayoutParams) dots.getLayoutParams();
         // One UI's place for them on the home screen. While pages are being edited they're elsewhere, and stay there.
         if (p.bottomMargin == area || p.bottomMargin == area + inset) {
-            p.bottomMargin = area + inset - dots.getHeight() / 2;
+            p.bottomMargin = area + inset - (dots.getHeight() + lower(pot.getContext(), inset)) / 2;
             dots.setLayoutParams(p);
             return true;
         }

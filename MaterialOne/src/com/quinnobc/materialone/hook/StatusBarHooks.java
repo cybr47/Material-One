@@ -8,9 +8,11 @@ import android.graphics.Path;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
 import android.widget.ImageView;
+import android.widget.TextView;
 
 import com.quinnobc.materialone.draw.BatteryPill;
 import com.quinnobc.materialone.draw.StatusIcons;
+import com.quinnobc.materialone.ui.Fonts;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -44,6 +46,52 @@ final class StatusBarHooks {
         Entry.guard("status bar order", () -> order(loader));
         Entry.guard("status bar battery", () -> battery(loader));
         Entry.guard("status bar icons", () -> icons(loader));
+        Entry.guard("status bar margins", () -> margins(loader));
+        Entry.guard("lock screen carrier", () -> carrier(loader));
+    }
+
+    /** Google's way from the edge to the clock and the battery, on a screen as wide as a phone. One UI's follows the corners of the screen. */
+    private static final float SIDE = 16;
+
+    private static void margins(ClassLoader loader) {
+        Class<?> maths = XposedHelpers.findClass("com.android.systemui.statusbar.phone.IndicatorGardenAlgorithm", loader);
+        Field given = XposedHelpers.findField(maths, "inputProperties"), width = XposedHelpers.findField(given.getType(), "statusBarWidth"), density = XposedHelpers.findField(given.getType(), "density");
+        Calls.hook(maths, "getDefaultSidePadding", new XC_MethodHook() {
+            @Override protected void afterHookedMethod(MethodHookParam param) {
+                Entry.guardOnce("status bar margins", () -> {
+                    Object in = given.get(param.thisObject);
+                    float dp = density.getFloat(in);
+                    int stock = (Integer) param.getResult(), side = Math.round(SIDE * dp);
+                    if (width.getInt(in) >= 600 * dp || stock >= side) return;
+                    param.setResult(side);
+                    if (loggedSide) return;
+                    loggedSide = true;
+                    Entry.log("status bar margins " + side + "px, One UI's " + stock);
+                });
+            }
+        });
+        for (String kind : new String[]{"NoCutout", "CenterCutout", "SidelingCenterCutout"}) {
+            Class<?> each = XposedHelpers.findClassIfExists(maths.getName() + kind, loader);
+            if (each != null) for (String name : new String[]{"calculateLeftPadding", "calculateRightPadding"}) ShadeHooks.unInline(each, name);
+        }
+    }
+
+    private static boolean loggedSide;
+
+    /** The carrier's name on the lock screen, as bold as the clock is elsewhere. One UI asks for a thin one of its own each time the font changes. */
+    private static void carrier(ClassLoader loader) {
+        Class<?> bar = XposedHelpers.findClass("com.android.systemui.statusbar.phone.KeyguardStatusBarView", loader);
+        Field label = XposedHelpers.findField(bar, "mCarrierLabel");
+        XC_MethodHook bold = new XC_MethodHook() {
+            @Override protected void afterHookedMethod(MethodHookParam param) {
+                Entry.guardOnce("lock screen carrier", () -> {
+                    TextView text = (TextView) label.get(param.thisObject);
+                    if (text != null) text.setTypeface(Fonts.face(600));
+                });
+            }
+        };
+        Calls.hook(bar, "onFinishInflate", bold);
+        Calls.hook(bar, "onOverlayChanged", bold);
     }
 
     /** A Pixel has mobile signal, then Wi-Fi, then the battery. */

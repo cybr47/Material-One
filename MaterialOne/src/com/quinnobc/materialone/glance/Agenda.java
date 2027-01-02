@@ -19,15 +19,22 @@ import android.provider.CalendarContract;
 import com.quinnobc.materialone.core.Glance;
 
 import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * What's in Samsung Calendar, for At a Glance. This part runs in SystemUI, which may read the calendar anyway, and only
- * answers One UI Home. Samsung Calendar keeps its events in Android's own calendar store, so that's where they are.
+ * answers One UI Home. The lock screen is in SystemUI as well and looks for itself. Samsung Calendar keeps its events in Android's own calendar store, so that's where they are.
  */
 public final class Agenda {
     private static final long AHEAD = 36 * 3600_000L;
 
+    /** Others in here who want to know when something changes. */
+    private static final List<Runnable> watching = new CopyOnWriteArrayList<>();
+
     private Agenda() {}
+
+    static void watch(Runnable who) { watching.add(who); }
 
     public static void serve(Context context, Feed.Log log) {
         HandlerThread thread = new HandlerThread("materialone-agenda", Process.THREAD_PRIORITY_BACKGROUND);
@@ -50,7 +57,10 @@ public final class Agenda {
             log.say("SystemUI may not read the calendar here, so At a Glance has no events");
             return;
         }
-        Runnable tell = () -> context.sendBroadcast(new Intent(Glance.CHANGED).setPackage(Glance.HOME));
+        Runnable tell = () -> {
+            context.sendBroadcast(new Intent(Glance.CHANGED).setPackage(Glance.HOME));
+            for (Runnable each : watching) each.run();
+        };
         context.getContentResolver().registerContentObserver(CalendarContract.CONTENT_URI, true, new ContentObserver(work) {
             // Syncing changes a lot of things one after another.
             @Override public void onChange(boolean self) {

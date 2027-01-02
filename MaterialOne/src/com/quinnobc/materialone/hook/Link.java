@@ -1,6 +1,7 @@
 package com.quinnobc.materialone.hook;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.Application;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -14,10 +15,13 @@ import android.os.Messenger;
 import android.os.PatternMatcher;
 import android.os.Process;
 import android.os.RemoteException;
+import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
 
 import com.quinnobc.materialone.core.Carry;
+import com.quinnobc.materialone.core.ClockLook;
+import com.quinnobc.materialone.core.Glance;
 import com.quinnobc.materialone.core.Prefs;
 import com.quinnobc.materialone.core.Status;
 import com.quinnobc.materialone.core.Version;
@@ -40,11 +44,16 @@ import de.robv.android.xposed.XposedHelpers;
 final class Link {
     /** Gives LSPosed time to notice the new version. */
     private static final long SETTLE = 2500;
+    /** How long an app that only runs when it's needed is left alone. */
+    private static final long REST = 20_000;
 
     private final String packageName;
     private final int state, edits;
     private int open;
     private boolean leaving, told;
+    private Application app;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Runnable again = this::leave;
     /** How many steps failed since this process started. */
     static volatile int failures;
     /** The last count of values in place, in words. */
@@ -63,7 +72,48 @@ final class Link {
         if (!HomeHooks.HOME.equals(packageName) && !ShadeHooks.SYSTEMUI.equals(packageName)) link.count(app);
     }
 
+    /** They're not there most of the time, see {@link Status#PROMPT_APP}. */
+    private static boolean brief(String packageName) { return Status.PROMPT_APP.equals(packageName) || Status.SHOT_APP.equals(packageName); }
+
+    /** Runs beside everything else: Material One may have to be started for it first. */
+    private void fetch(Application app) {
+        Bundle ask = new Bundle();
+        ask.putInt(Status.CODE, Version.CODE);
+        // More than one of them can have the same user.
+        ask.putString(Status.PACKAGE, packageName);
+        String settings;
+        try {
+            Bundle got = app.getContentResolver().call(Glance.AUTHORITY, Status.SETTINGS, null, ask);
+            settings = got == null ? null : got.getString(Status.SETTINGS);
+        } catch (RuntimeException e) {
+            // Before the first unlock, for one. It has the ones from last time.
+            Entry.log("no settings from the app yet: " + e);
+            return;
+        }
+        if (settings == null) return;
+        main.post(() -> Entry.guard("settings from the app", () -> {
+            boolean news = Kept.save(settings);
+            apply(Carry.read(settings));
+            if (news && Kept.number(Carry.read(settings), Prefs.EDITS + packageName, 0) != edits) leaveLater();
+        }));
+    }
+
+    private void leaveLater() {
+        leaving = true;
+        leave();
+    }
+
+    /** Somebody's looking at it, it has only just been started for something, or it's busy, with a screen recording for one. */
+    private boolean busy() {
+        if (SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime() < REST || !windows().isEmpty()) return true;
+        if (!Status.SHOT_APP.equals(packageName)) return false;
+        for (ActivityManager.RunningServiceInfo each : app.getSystemService(ActivityManager.class).getRunningServices(100)) if (each.pid == Process.myPid() && (each.started || each.foreground)) return true;
+        return false;
+    }
+
     private void listen(Application app) {
+        this.app = app;
+        if (brief(packageName)) new Thread(() -> fetch(app), "Material One").start();
         app.registerReceiver(new BroadcastReceiver() {
             @Override public void onReceive(Context context, Intent intent) { Entry.guard("status", () -> answer(intent)); }
         }, new IntentFilter(Status.ASK), Status.PERMISSION, null, Context.RECEIVER_EXPORTED);
@@ -73,10 +123,7 @@ final class Link {
         updated.addDataSchemeSpecificPart(Entry.PACKAGE, PatternMatcher.PATTERN_LITERAL);
         app.registerReceiver(new BroadcastReceiver() {
             @Override public void onReceive(Context context, Intent intent) {
-                new Handler(Looper.getMainLooper()).postDelayed(() -> {
-                    leaving = true;
-                    leave();
-                }, SETTLE);
+                main.postDelayed(Link.this::leaveLater, SETTLE);
             }
         }, updated, Context.RECEIVER_EXPORTED);
     }
@@ -85,7 +132,8 @@ final class Link {
         String settings = intent.getStringExtra(Status.SETTINGS);
         if (settings != null) {
             try {
-                Kept.save(settings);
+                boolean news = Kept.save(settings);
+                if (news && brief(packageName) && Kept.number(Carry.read(settings), Prefs.EDITS + packageName, 0) != edits) leaveLater();
             } catch (java.io.IOException e) {
                 // Then LSPosed's copy has to do.
                 if (!told) Entry.log("couldn't keep the settings: " + e);
@@ -104,6 +152,7 @@ final class Link {
         b.putLong(Status.BORN, Process.getStartElapsedRealtime());
         b.putInt(Status.FAILURES, failures);
         b.putString(Status.VALUES, values);
+        if (LockPage.last != null) b.putString(Status.CLOCK, LockPage.last);
         Message m = Message.obtain();
         m.setData(b);
         to.send(m);
@@ -118,8 +167,10 @@ final class Link {
             // SystemUI's buttons don't listen to the pictures in them, so nothing would happen until the next touch.
             if (ShadeHooks.SYSTEMUI.equals(packageName)) for (View root : windows()) redraw(root);
         }
+        if (ShadeHooks.SYSTEMUI.equals(packageName)) ClockHooks.choose(ClockLook.of(all));
         if (!HomeHooks.HOME.equals(packageName)) return;
         HomeBars.standOut(Kept.bool(all, Prefs.NAV_HOME, Prefs.startsOn(Prefs.NAV_HOME)));
+        HomeDots.keep(Kept.bool(all, Prefs.DOTS, Prefs.startsOn(Prefs.DOTS)));
         SearchHooks.restyle(Kept.number(all, Prefs.SEARCH_STYLE, Prefs.SEARCH_PALETTE));
     }
 
@@ -153,7 +204,12 @@ final class Link {
 
     private void leave() {
         if (open > 0) return;
-        Entry.log(packageName + " starts over for the new version");
+        if (brief(packageName) && busy()) {
+            main.removeCallbacks(again);
+            main.postDelayed(again, REST);
+            return;
+        }
+        Entry.log(packageName + " starts over for the new version or settings");
         Process.killProcess(Process.myPid());
     }
 }

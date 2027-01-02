@@ -1,5 +1,10 @@
 package com.quinnobc.materialone.draw;
 
+import android.animation.Animator;
+import android.animation.AnimatorSet;
+import android.animation.ObjectAnimator;
+import android.animation.PropertyValuesHolder;
+import android.animation.TimeInterpolator;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
@@ -14,6 +19,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.LinearInterpolator;
 import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -124,11 +130,20 @@ public final class PopMenu {
         });
         list.setPivotX(Math.max(0, Math.min(w, near.centerX() - x)));
         list.setPivotY(above ? h : 0);
-        list.setScaleX(0.8f);
-        list.setScaleY(0.8f);
+        // Pixel Launcher's: from half its size to a touch over it, and then back.
         list.setAlpha(0);
-        list.animate().scaleX(1).scaleY(1).alpha(1).setDuration(220).setInterpolator(new PathInterpolator(0.05f, 0.7f, 0.1f, 1)).start();
+        ObjectAnimator seen = ObjectAnimator.ofFloat(list, View.ALPHA, 0, 1).setDuration(83);
+        seen.setInterpolator(new LinearInterpolator());
+        AnimatorSet all = new AnimatorSet();
+        all.play(seen).with(grow(list, 0.5f, 1.02f, new PathInterpolator(0.05f, 0.7f, 0.1f, 1))).before(grow(list, 1.02f, 1, new PathInterpolator(0.3f, 0, 0.33f, 1)));
+        all.start();
         return window;
+    }
+
+    private static Animator grow(View view, float from, float to, TimeInterpolator pace) {
+        ObjectAnimator grow = ObjectAnimator.ofPropertyValuesHolder(view, PropertyValuesHolder.ofFloat(View.SCALE_X, from, to), PropertyValuesHolder.ofFloat(View.SCALE_Y, from, to)).setDuration(200);
+        grow.setInterpolator(pace);
+        return grow;
     }
 
     /** The card color. In the dark a shadow can't be seen, so it's a bit lighter than the drawer it opens over. */

@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -67,12 +68,17 @@ abstract class Page extends Activity {
         frame = new FrameLayout(this);
         frame.setBackgroundColor(Overrides.page(getResources(), night));
         frame.addView(scroll);
+        // Or something to type in would take it, and the page would open there.
+        frame.setFocusableInTouchMode(true);
         frame.setOnApplyWindowInsetsListener((v, insets) -> {
-            android.graphics.Insets in = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            android.graphics.Insets in = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()), keys = insets.getInsets(WindowInsets.Type.ime());
             // On the inner screen lines would get too long to read.
             int side = Math.max(0, (getResources().getDisplayMetrics().widthPixels - in.left - in.right - dp(640)) / 2);
             bars = in.bottom;
-            scroll.setPadding(in.left + side, in.top, in.right + side, in.bottom);
+            scroll.setPadding(in.left + side, in.top, in.right + side, Math.max(in.bottom, keys.bottom));
+            View typing = keys.bottom > in.bottom ? getCurrentFocus() : null;
+            // Above the keyboard, with a little room.
+            if (typing != null && typing != frame) scroll.post(() -> typing.requestRectangleOnScreen(new Rect(0, 0, typing.getWidth(), typing.getHeight() + dp(24))));
             return insets;
         });
         setContentView(frame);
@@ -105,11 +111,12 @@ abstract class Page extends Activity {
         Parts.stamp(prefs);
         // Hands the change to the running apps, for what works without a restart.
         running.ask();
-        if (key == null || Prefs.MASTER.equals(key) || Prefs.HOME.equals(key) || Prefs.SHADE.equals(key) || Prefs.NAV.equals(key) || Prefs.GLANCE.equals(key) || Prefs.HOME_SEARCH.equals(key)) refresh();
+        if (key == null || Prefs.MASTER.equals(key) || Prefs.HOME.equals(key) || Prefs.SHADE.equals(key) || Prefs.NAV.equals(key) || Prefs.CLOCK.equals(key) || Prefs.GLANCE.equals(key) || Prefs.HOME_SEARCH.equals(key)) refresh();
         else status();
     }
 
     void restart(List<String> apps) {
+        if (apps.contains(Parts.SYSTEMUI) && !running.restarting() && running.early(Parts.SYSTEMUI) > 0) toast("SystemUI only just started, so it restarts by itself in about a minute. LSPosed would take it for a crash now.");
         running.restart(apps, root -> toast(root ? "Restarting" : "No root here. Allow it for Material One in KernelSU, or restart the phone."));
     }
 

@@ -60,9 +60,9 @@ final class VolumeHooks {
     private static final String STATE = "com.samsung.systemui.splugins.extensions.VolumePanelStateExt";
 
     /** Google's sizes, in dp. */
-    private static final int CARD = 60, CORNER = 30, EDGE = 6, GAP = 6, BUTTON = 48, LONGEST = 248, SHORTEST = 128;
+    private static final int CARD = 60, CORNER = 30, EDGE = 6, GAP = 4, BUTTON = 48, LONGEST = 254, SHORTEST = 128;
     /** An icon at the top of a slider: its size, how far from the end, and how far from the next one. */
-    private static final int SIGN = 24, INSET = 9, BETWEEN = 4;
+    private static final int SIGN = 20, INSET = 10, BETWEEN = 4;
     /** Room around the card. One UI grows and slides the whole window, so it can't fit tightly. */
     private static final int LEFT = 12, TOP = 18, RIGHT = 12, BOTTOM = 24;
     /** One UI's slider: how far down its window it starts, and how long it is. */

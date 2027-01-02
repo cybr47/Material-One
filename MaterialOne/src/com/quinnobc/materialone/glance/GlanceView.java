@@ -34,7 +34,7 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * At a Glance as it's on the home screen: one card at a time, more to the side, and dots under the words when there are.
+ * At a Glance as it's on the home screen, and on the lock screen: one card at a time, more to the side, and dots under the words when there are.
  * Sizes and distances are a Pixel's. Only in a row that's too low for them does everything get smaller.
  */
 public final class GlanceView extends FrameLayout {
@@ -50,11 +50,18 @@ public final class GlanceView extends FrameLayout {
     private static final float FOOT = 5, LOWEST = 44;
     /** The second line's height, so it can be hit with a finger. */
     private static final float LINE = 28, DOT = 6, BETWEEN = 4;
+    /**
+     * On the lock screen, in dp from the top: the line that a single line stands on, the one that the first of two does, the second one, and the
+     * middle of the dots. The icon starts at {@link #START}, and so do words without one.
+     */
+    private static final float ALONE = 30.4f, ABOVE = 27, UNDER = 57.6f, MARKS = 71;
+    public static final float HIGH = 90, MIDDLE = 24, START = 32.4f;
 
     private static final TimeInterpolator SETTLE = new PathInterpolator(0.2f, 0, 0, 1);
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Eyes eyes;
+    private final boolean lock;
     private final Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final List<View> pages = new ArrayList<>();
     private final int slop;
@@ -65,7 +72,7 @@ public final class GlanceView extends FrameLayout {
     private List<Card> later;
     private boolean laterDark;
     /** While open, nobody knows yet whose touch it is. */
-    private boolean dark, seen, dragging, pressed, open;
+    private boolean dark, seen, dragging, pressed, open, rare;
     private float pressX, pressY;
     private Held held;
     /** Which card is in the middle, with fractions while it moves. */
@@ -82,9 +89,10 @@ public final class GlanceView extends FrameLayout {
                 if (card.count == 0) continue;
                 any = true;
                 TextView title = pages.get(i).findViewWithTag("title");
-                if (title != null && !TextUtils.equals(title.getText(), card.title())) title.setText(card.title());
+                CharSequence words = card.title(rare);
+                if (title != null && !TextUtils.equals(title.getText(), words)) title.setText(words);
             }
-            if (any && seen) main.postDelayed(this, 1000 - System.currentTimeMillis() % 1000 + 5);
+            if (any && seen && !rare) main.postDelayed(this, 1000 - System.currentTimeMillis() % 1000 + 5);
         }
     };
 
@@ -103,9 +111,11 @@ public final class GlanceView extends FrameLayout {
         }
     };
 
-    public GlanceView(Context context, Eyes eyes) {
+    public GlanceView(Context context, Eyes eyes, boolean lock) {
         super(context);
         this.eyes = eyes;
+        this.lock = lock;
+        if (lock) edge = dp(START);
         slop = ViewConfiguration.get(context).getScaledTouchSlop();
         setWillNotDraw(false);
         setClipChildren(true);
@@ -114,6 +124,26 @@ public final class GlanceView extends FrameLayout {
     public void held(Held held) { this.held = held; }
 
     private boolean isPressable() { return held != null && isAttachedToWindow() && !dragging; }
+
+    /** Whether there's anything in it. */
+    public boolean any() { return !cards.isEmpty(); }
+
+    /** A finger is moving the cards. */
+    public boolean dragged() { return dragging; }
+
+    /** Always On Display is only drawn again once a minute. */
+    public void rare(boolean on) {
+        if (on == rare) return;
+        rare = on;
+        main.removeCallbacks(tick);
+        if (seen) tick.run();
+    }
+
+    /** A minute is over. */
+    public void refresh() {
+        main.removeCallbacks(tick);
+        if (seen) tick.run();
+    }
 
     /** Where the words of the card in the middle are, with a bit around them. Next to them it's the home screen's. */
     public Rect words() {
@@ -219,11 +249,45 @@ public final class GlanceView extends FrameLayout {
 
     private int ink() { return dark ? 0xDE000000 : 0xFFFFFFFF; }
 
+    /** Only an icon and a few words next to it, like a timer on the lock screen. */
+    private View line(Card card) {
+        LinearLayout page = new LinearLayout(getContext());
+        page.setGravity(Gravity.TOP);
+        TextView title = text(card.title(rare), 18, 500);
+        title.setTag("title");
+        title.measure(0, 0);
+        int top = dp(ALONE) - title.getBaseline(), size = dp(20);
+        page.setPaddingRelative(edge, 0, dp(START), 0);
+        Card.Bit bit = card.bits.isEmpty() ? null : card.bits.get(0);
+        if (bit != null && bit.icon != null) {
+            ImageView icon = icon(bit);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(size, size);
+            p.topMargin = dp(MIDDLE) - size / 2;
+            p.setMarginEnd(dp(6.6f));
+            page.addView(icon, p);
+            if (card.tap != null) icon.setOnClickListener(card.tap);
+        }
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+        p.topMargin = top;
+        page.addView(title, p);
+        if (card.tap != null) title.setOnClickListener(card.tap);
+        return page;
+    }
+
+    private ImageView icon(Card.Bit bit) {
+        ImageView icon = new ImageView(getContext());
+        icon.setImageDrawable(bit.icon);
+        if (bit.tint) icon.setImageTintList(android.content.res.ColorStateList.valueOf(ink()));
+        return icon;
+    }
+
     private View page(Card card) {
+        if (lock && (card.count != 0 || card.bits.isEmpty())) return line(card);
+        float stands = lock ? ABOVE : first * scale, under = lock ? UNDER : (first + WORDS) * scale;
         LinearLayout page = new LinearLayout(getContext());
         page.setOrientation(LinearLayout.VERTICAL);
         page.setGravity(Gravity.START | Gravity.TOP);
-        TextView title = text(card.title(), 18 * scale, 500);
+        TextView title = text(card.title(rare), 18 * scale, 500);
         title.setTag("title");
         // The end is the part that counts: "Design review … in 25 min".
         if (card.key.startsWith("event")) title.setEllipsize(TextUtils.TruncateAt.MIDDLE);
@@ -232,7 +296,7 @@ public final class GlanceView extends FrameLayout {
         TextView small = text("0", 14 * scale, 500);
         title.measure(0, 0);
         small.measure(0, 0);
-        int line = dp(LINE * scale), top = Math.max(0, dp(first * scale) - title.getBaseline()), second = dp((first + WORDS) * scale) - small.getBaseline() - (line - small.getMeasuredHeight()) / 2;
+        int line = dp(LINE * scale), top = Math.max(0, dp(stands) - title.getBaseline()), second = dp(under) - small.getBaseline() - (line - small.getMeasuredHeight()) / 2;
         page.setPaddingRelative(edge, top, dp(10 * scale), 0);
         LinearLayout row = new LinearLayout(getContext());
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -242,12 +306,9 @@ public final class GlanceView extends FrameLayout {
             one.setGravity(Gravity.CENTER_VERTICAL);
             one.setPadding(0, 0, dp(12 * scale), 0);
             if (bit.icon != null) {
-                ImageView icon = new ImageView(getContext());
-                icon.setImageDrawable(bit.icon);
-                if (bit.tint) icon.setImageTintList(android.content.res.ColorStateList.valueOf(ink()));
                 LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(20 * scale), dp(20 * scale));
                 p.setMarginEnd(dp(6 * scale));
-                one.addView(icon, p);
+                one.addView(icon(bit), p);
             }
             if (!TextUtils.isEmpty(bit.words)) one.addView(text(bit.words, 14 * scale, 500), new LinearLayout.LayoutParams(-2, -2));
             if (bit.tap != null) one.setOnClickListener(bit.tap);
@@ -260,7 +321,8 @@ public final class GlanceView extends FrameLayout {
             page.addView(row, p);
         }
         if (card.tap != null) {
-            page.setOnClickListener(card.tap);
+            // Next to the words, the lock screen is there to be unlocked.
+            if (!lock) page.setOnClickListener(card.tap);
             title.setOnClickListener(card.tap);
         }
         return page;
@@ -275,7 +337,8 @@ public final class GlanceView extends FrameLayout {
         v.setText(words);
         v.setSingleLine();
         v.setEllipsize(TextUtils.TruncateAt.END);
-        v.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        // Everything on the lock screen has its place, and larger words would run into what's next to them.
+        v.setTextSize(lock ? TypedValue.COMPLEX_UNIT_DIP : TypedValue.COMPLEX_UNIT_SP, sp);
         v.setTextColor(ink());
         v.setTypeface(Fonts.face(weight));
         v.setLetterSpacing(0.01f);
@@ -287,6 +350,10 @@ public final class GlanceView extends FrameLayout {
 
     @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) {
         super.onSizeChanged(w, h, oldW, oldH);
+        if (lock) {
+            place();
+            return;
+        }
         float under = WORDS + DOTS + FOOT, now = Math.max(0.7f, Math.min(1, h / (float) dp(TITLE + under)));
         float start = Math.max(TITLE, Math.min(LOWEST, h * 100f / dp(100 * now) - under));
         if (Math.abs(now - scale) > 0.01f || Math.abs(start - first) > 0.5f) {
@@ -432,7 +499,7 @@ public final class GlanceView extends FrameLayout {
         super.dispatchDraw(canvas);
         int n = cards.size();
         if (n < 2) return;
-        float size = dp(DOT) * scale, x = edge + dp(1) * scale, y = dp(first + WORDS + DOTS) * scale - size / 2;
+        float size = dp(DOT) * scale, x = edge + dp(1) * scale, y = (lock ? dp(MARKS) : dp(first + WORDS + DOTS) * scale) - size / 2;
         for (int i = 0; i < n; i++) {
             // The one you're on is twice as long.
             float near = Math.max(0, 1 - Math.abs(i - at)), wide = size * (1 + near);

@@ -233,7 +233,7 @@ final class Drawer implements ViewTreeObserver.OnPreDrawListener, ViewTreeObserv
         ink = Palette.color(res, Role.ON_SURFACE, dark);
         soft = Palette.color(res, Role.ON_SURFACE_VARIANT, dark);
         // Over the dark sheet that alone would hardly show.
-        pill = dark ? Palette.blend(Overrides.row(res, true), Palette.color(res, Role.PRIMARY, true), 0.1f) : Overrides.row(res, false);
+        pill = Overrides.exact ? Palette.mix(res, Palette.LAYER, dark) : dark ? Palette.blend(Overrides.row(res, true), Palette.color(res, Role.PRIMARY, true), 0.1f) : Overrides.row(res, false);
         softFilter = new PorterDuffColorFilter(soft, PorterDuff.Mode.SRC_IN);
     }
 
@@ -368,7 +368,7 @@ final class Drawer implements ViewTreeObserver.OnPreDrawListener, ViewTreeObserv
 
     /** The blur behind it is One UI's. The tint is the quick settings panel's, pale in light mode: labels are dark there. */
     static int glass(Resources res, boolean night) {
-        return Palette.alpha(night ? ShadeHooks.page(res) : Overrides.page(res, false), ShadeHooks.strength(night));
+        return Palette.alpha(Overrides.sheet(res, night), Overrides.sheetStrength(res, night));
     }
 
     /**

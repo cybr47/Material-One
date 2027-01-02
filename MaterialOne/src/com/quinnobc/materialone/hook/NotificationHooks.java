@@ -25,8 +25,8 @@ final class NotificationHooks {
     private static final String STACK = BASE + "stack.", ROW = BASE + "row.";
     /** Pixel's inner corner. The outer one is notification_corner_radius. */
     private static final float INNER_DP = 4;
-    /** Added to the 2dp between cards wherever a block ends. */
-    private static final float BREAK_DP = 6;
+    /** Added to the 2dp between cards wherever a block ends: in the shade, and on the lock screen. */
+    private static final float BREAK_DP = 16, BREAK_LOCKED_DP = 4;
     /** These draw a design of their own. */
     private static final int HIGHLIGHT = 1004;
     private static final String STATE = "materialone_block", COVERED = "materialone_covered";
@@ -90,7 +90,7 @@ final class NotificationHooks {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
                     if (param.args[2] == null) return;
                     Entry.guard("notification gaps", () -> {
-                        if (!joined(param.args[2], param.args[1])) param.setResult((Float) param.getResult() + breakSize((View) param.args[1]));
+                        if (!joined(param.args[2], param.args[1])) param.setResult((Float) param.getResult() + breakSize((View) param.args[1], (Float) param.args[3], (Boolean) param.args[4]));
                     });
                 }
             });
@@ -98,7 +98,7 @@ final class NotificationHooks {
             XposedBridge.hookMethod(content, new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
                     if (param.args[0] == null || param.args[1] == null || (Float) param.getResult() != 0f) return;
-                    Entry.guard("notification gaps", () -> { if (!joined(param.args[0], param.args[1])) param.setResult(breakSize((View) param.args[1])); });
+                    Entry.guard("notification gaps", () -> { if (!joined(param.args[0], param.args[1])) param.setResult(breakSize((View) param.args[1], 0, true)); });
                 }
             });
             // That one is short enough to have been copied into its callers.
@@ -205,7 +205,11 @@ final class NotificationHooks {
         return full <= 0 ? 1 : Math.min(1, INNER_DP * card.getResources().getDisplayMetrics().density / full);
     }
 
-    private static float breakSize(View any) { return BREAK_DP * any.getResources().getDisplayMetrics().density; }
+    /** {@code open} is how far the shade has been pulled over the lock screen. */
+    private static float breakSize(View any, float open, boolean locked) {
+        float dp = open > 0 ? BREAK_LOCKED_DP + (BREAK_DP - BREAK_LOCKED_DP) * Math.min(1, open) : locked ? BREAK_LOCKED_DP : BREAK_DP;
+        return dp * any.getResources().getDisplayMetrics().density;
+    }
 
     /** Whether two neighbours belong to the same block. */
     static boolean joined(Object above, Object below) throws ReflectiveOperationException {

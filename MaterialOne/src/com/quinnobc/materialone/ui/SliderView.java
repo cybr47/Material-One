@@ -16,6 +16,7 @@ final class SliderView extends View {
     private static final float STEP = 0.1f;
     private final OnSlide moving, done;
     private float fraction;
+    private int steps;
 
     /** @param done when the finger lifts; may be null */
     SliderView(Context context, float fraction, OnSlide moving, OnSlide done) {
@@ -27,12 +28,18 @@ final class SliderView extends View {
         setStateDescription(Math.round(this.fraction * 100) + "%");
     }
 
+    /** Dots at both ends and in the middle, where it is when nothing has been changed. */
+    SliderView middle() {
+        steps = 2;
+        return this;
+    }
+
     @Override protected void onMeasure(int w, int h) {
         setMeasuredDimension(MeasureSpec.getSize(w), Math.round(44 * getResources().getDisplayMetrics().density));
     }
 
     @Override protected void onDraw(Canvas canvas) {
-        Slider.draw(canvas, getResources(), 0, getWidth(), getHeight(), fraction, true, isPressed(), 0);
+        Slider.draw(canvas, getResources(), 0, getWidth(), getHeight(), fraction, isEnabled(), isPressed(), steps);
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {

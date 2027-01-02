@@ -6,9 +6,9 @@ import android.graphics.Path;
 
 /** Google's media progress bar: a wave up to an upright handle, then a plain line. */
 public final class Squiggle {
-    private static final float STROKE = 4, GAP = 4, HANDLE = 4, HANDLE_HEIGHT = 14, WAVELENGTH = 24, AMPLITUDE = 2.2f;
+    private static final float STROKE = 2, GAP = 0, HANDLE = 4, HANDLE_HEIGHT = 16, WAVELENGTH = 20, AMPLITUDE = 1.5f;
     /** Dp a second. */
-    private static final float SPEED = 10;
+    private static final float SPEED = 8;
 
     private static final Paint PAINT = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Path PATH = new Path();
@@ -20,8 +20,9 @@ public final class Squiggle {
      * @param fraction how far along, 0 to 1
      * @param motion   1 while playing, 0 while paused, in between while changing
      * @param handle   false when the position can't be moved
+     * @param room     how much there is above and below the line
      */
-    public static void draw(Canvas canvas, float cy, float width, float fraction, float motion, long millis, int active, int rest, boolean handle, float dp) {
+    public static void draw(Canvas canvas, float cy, float width, float fraction, float motion, long millis, int active, int rest, boolean handle, float room, float dp) {
         float stroke = STROKE * dp, cap = stroke / 2, half = HANDLE * dp / 2;
         fraction = Math.max(0, Math.min(1, fraction));
         PAINT.setStyle(Paint.Style.STROKE);
@@ -37,7 +38,7 @@ public final class Squiggle {
         if (before >= cap) wave(canvas, cap, before, cy, AMPLITUDE * dp * Math.max(0, Math.min(1, motion)), millis, dp);
         if (!handle) return;
         PAINT.setStyle(Paint.Style.FILL);
-        float tall = HANDLE_HEIGHT * dp / 2;
+        float tall = Math.min(HANDLE_HEIGHT * dp / 2, room);
         canvas.drawRoundRect(x - half, cy - tall, x + half, cy + tall, half, half, PAINT);
     }
 
@@ -52,7 +53,7 @@ public final class Squiggle {
     }
 
     private static void wave(Canvas canvas, float from, float to, float cy, float amplitude, long millis, float dp) {
-        if (amplitude < 0.5f) {
+        if (amplitude < 0.1f * dp) {
             canvas.drawLine(from, cy, to, cy, PAINT);
             return;
         }
