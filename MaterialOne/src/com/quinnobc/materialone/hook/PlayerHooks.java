@@ -249,8 +249,15 @@ final class PlayerHooks {
         Map<Object, Slot> slots = new WeakHashMap<>();
         Object[] whole = new Object[1];
 
+        // Looked up before anything is changed: half a player is worse than One UI's. What's behind the hyphen differs per SystemUI.
+        Map<String, Class<?>> parts = new java.util.HashMap<>();
+        for (String part : new String[]{"MediaArtwork", "OneUI90MediaPlayerHeader", "OneUI90MediaActionButtons", "OneUI90MediaPlayerInfo", "OneUI90MediaSeekBar", "OneUI90MediaPlayerGuts"}) {
+            Class<?> owner = XposedHelpers.findClass(PARTS + part + "Kt", loader);
+            Calls.coded(owner, part);
+            parts.put(part, owner);
+        }
         // (what's playing, editing, corner, ..., composer, changed, default)
-        Calls.hook(XposedHelpers.findClass(PARTS + "MediaArtworkKt", loader), "MediaArtwork-942rkJo", new XC_MethodHook() {
+        Calls.hook(parts.get("MediaArtwork"), Calls.coded(parts.get("MediaArtwork"), "MediaArtwork"), new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
                 Entry.guardOnce("Pixel player in quick settings", () -> {
                     if (param.args[0] == null) return;
@@ -279,7 +286,7 @@ final class PlayerHooks {
         });
         // (data, ..., open(what, where), where, ..., callback that knows the model, ...)
         Class<?> two = XposedHelpers.findClass("kotlin.jvm.functions.Function2", loader), scope = XposedHelpers.findClass("kotlinx.coroutines.CoroutineScope", loader), none = XposedHelpers.findClass("kotlin.jvm.functions.Function0", loader);
-        Calls.hook(XposedHelpers.findClass(PARTS + "OneUI90MediaPlayerHeaderKt", loader), "OneUI90MediaPlayerHeader-pOOIn4g", new XC_MethodHook() {
+        Calls.hook(parts.get("OneUI90MediaPlayerHeader"), Calls.coded(parts.get("OneUI90MediaPlayerHeader"), "OneUI90MediaPlayerHeader"), new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
                 Entry.guardOnce("Pixel player's speakers", () -> {
                     Object go = null, in = null, key = null;
@@ -299,7 +306,7 @@ final class PlayerHooks {
         });
         // (data, earbuds, starter, callback, callback that knows the model, ...)
         Class<?> starter = XposedHelpers.findClass("com.android.systemui.plugins.ActivityStarter", loader);
-        Calls.hook(XposedHelpers.findClass(PARTS + "OneUI90MediaActionButtonsKt", loader), "OneUI90MediaActionButtons-WdDZn3s", new XC_MethodHook() {
+        Calls.hook(parts.get("OneUI90MediaActionButtons"), Calls.coded(parts.get("OneUI90MediaActionButtons"), "OneUI90MediaActionButtons"), new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
                 Entry.guardOnce("Pixel player's buttons", () -> {
                     Object key = null, starts = null;
@@ -320,10 +327,10 @@ final class PlayerHooks {
         XC_MethodHook gone = new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) { param.setResult(null); }
         };
-        Calls.hook(XposedHelpers.findClass(PARTS + "OneUI90MediaPlayerInfoKt", loader), "OneUI90MediaPlayerInfo-asVVuHQ", gone);
-        Calls.hook(XposedHelpers.findClass(PARTS + "OneUI90MediaSeekBarKt", loader), "OneUI90MediaSeekBar-LzECbC0", gone);
+        Calls.hook(parts.get("OneUI90MediaPlayerInfo"), Calls.coded(parts.get("OneUI90MediaPlayerInfo"), "OneUI90MediaPlayerInfo"), gone);
+        Calls.hook(parts.get("OneUI90MediaSeekBar"), Calls.coded(parts.get("OneUI90MediaSeekBar"), "OneUI90MediaSeekBar"), gone);
         // After a long press: whether to take the player away.
-        Calls.hook(XposedHelpers.findClass(PARTS + "OneUI90MediaPlayerGutsKt", loader), "OneUI90MediaPlayerGuts-jw68sR4", new XC_MethodHook() {
+        Calls.hook(parts.get("OneUI90MediaPlayerGuts"), Calls.coded(parts.get("OneUI90MediaPlayerGuts"), "OneUI90MediaPlayerGuts"), new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
                 Entry.guardOnce("Pixel player after a long press", () -> {
                     for (Object each : param.args) {
