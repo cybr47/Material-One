@@ -59,10 +59,8 @@ final class ShadeHooks {
 
     /** One UI's strength for the layer while blur is on. */
     private static final float STOCK = 0.3f;
-    /** Google's shade_panel_fg over shade_panel_bg: two layers at 32%. */
-    private static final float PAGE = 0.54f;
-    /** In light mode, where dark text has to stay readable over dark apps too. */
-    private static final float PAGE_LIGHT = 0.68f;
+    /** The least alpha a card has on the lock screen. */
+    private static final int LOCKED = 0xE8;
     private static final int TILE = 0x2e, TILE_DARK = 0x80;
     private static final float TILE_LIGHT = 0.55f;
     /** SeslRadioButtonDefaults' ring colours, dark and light. */
@@ -73,7 +71,9 @@ final class ShadeHooks {
     /** One UI's own answer to "show the layer?". */
     private static volatile boolean samsungShows;
     private static volatile boolean unlocked, code;
-    private static boolean loggedLayer, loggedCard, loggedInline;
+    private static boolean loggedLayer, loggedInline;
+    /** In the shade and on the lock screen. */
+    private static int loggedCards;
 
     private ShadeHooks() {}
 
@@ -106,6 +106,7 @@ final class ShadeHooks {
             unInline(XposedHelpers.findClass(BINDER, loader), "setAlpha");
             unInline(XposedHelpers.findClass(BINDER + "$1$1$1$1", loader), "emit");
         });
+        if (Overrides.exact) Entry.guard("shade blur strength", () -> blur(loader));
         Entry.guard("shade layer", () -> {
             Class<?> state = XposedHelpers.findClass(STATE, loader);
             XposedHelpers.findAndHookMethod(BINDER + "$1$1$2$1", loader, "emit", Object.class,
@@ -121,9 +122,13 @@ final class ShadeHooks {
             XposedHelpers.findAndHookMethod(state, "invokeSuspend", Object.class, new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
                     Entry.guard("shade layer", () -> {
+                        boolean was = code;
                         unlocked = unlocked(param.thisObject);
                         code = code(param.thisObject);
                         showLayer();
+                        // One UI doesn't expect the layer to be there still when the PIN pad has gone.
+                        Object binder = ShadeHooks.binder;
+                        if (was != code && binder != null) layers(binder)[0].post(() -> Entry.guard("shade layer", () -> refade(binder)));
                     });
                 }
             });
@@ -135,6 +140,14 @@ final class ShadeHooks {
                     if (row.isInstance(param.thisObject)) Entry.guard("notification cards", () -> fillCard((View) param.thisObject, colors));
                 }
             });
+            // On the lock screen One UI's cards are see-through, and their words go by the wallpaper. Ours are the same as in the shade.
+            Calls.hook(colors, "isNeedToInvert", new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) { param.setResult(false); }
+            });
+            Calls.hook(colors, "isNeedToInvertinNightMode", new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) { param.args[0] = false; }
+            });
+            for (String name : new String[]{"getTextColor", "updateSpanned"}) unInline(colors, name);
         });
         Entry.guard("radio ring", () -> {
             Class<?> radio = XposedHelpers.findClass(RADIO, loader);
@@ -160,7 +173,7 @@ final class ShadeHooks {
                     Entry.guard("sound page", () -> {
                         Object made = XposedHelpers.getObjectField(param.thisObject, "binding");
                         View root = made == null ? null : (View) XposedHelpers.getObjectField(made, "root");
-                        if (root != null && root.getBackground() instanceof ColorDrawable && ((ColorDrawable) root.getBackground()).getColor() != 0) root.setBackgroundColor(paper(root.getResources()) ? page(root.getResources()) : tile(root.getResources()));
+                        if (root != null && root.getBackground() instanceof ColorDrawable && ((ColorDrawable) root.getBackground()).getColor() != 0) root.setBackgroundColor(paper(root.getResources()) ? Overrides.sheet(root.getResources(), true) : tile(root.getResources()));
                     });
                 }
             });
@@ -180,6 +193,41 @@ final class ShadeHooks {
             XposedBridge.hookAllConstructors(repository, new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) { Entry.guard("first tile color", () -> emit.invoke(changed.get(param.thisObject), unit)); }
             });
+        });
+    }
+
+    /** How far Google's blur reaches, max_shade_window_blur_radius. One UI's goes about three times as far. */
+    private static final float BLUR_DP = 34;
+    private static boolean loggedBlur;
+
+    /** One UI also dims what it blurs. Google doesn't: all of that is in the sheet. The small panel on the inner screen has a blur of its own and keeps it. */
+    private static void blur(ClassLoader loader) throws NoSuchMethodException {
+        String blur = "com.android.systemui.blur.";
+        Class<?> curve = XposedHelpers.findClass(blur + "QSColorCurve", loader), maker = XposedHelpers.findClass(blur + "domain.interactor.SecPanelWindowBlurInteractor", loader);
+        Class<?> builder = XposedHelpers.findClass("android.view.SemBlurInfo$Builder", loader);
+        Method popover = Calls.find(curve, "isPopover");
+        XposedHelpers.findField(curve, "fraction");
+        Calls.hook(maker, "getSemBlurInfoBuilder", new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam param) {
+                Entry.guardOnce("shade blur strength", () -> {
+                    // Behind the PIN pad there's white text. In light mode only One UI's dimming keeps that readable.
+                    if ((Boolean) popover.invoke(null) || LightPanel.codeShowing() && !Palette.isNight(PanelHooks.resources())) return;
+                    Object it = param.thisObject, stock = XposedHelpers.getObjectField(it, "secPanelWindowBlurRepository"), at = XposedHelpers.getObjectField(stock, "qsColorCurve");
+                    int wanted = (Integer) param.args[0];
+                    if ((Boolean) XposedHelpers.callMethod(XposedHelpers.getObjectField(it, "shouldBlockWindowBlur"), "getValue")) return;
+                    Resources res = ((android.content.Context) XposedHelpers.getObjectField(at, "context")).getResources();
+                    float far = XposedHelpers.getFloatField(at, "fraction");
+                    int radius = Math.min(wanted, Math.round(BLUR_DP * res.getDisplayMetrics().density * far));
+                    Object made = XposedHelpers.newInstance(builder, 0);
+                    XposedHelpers.callMethod(made, "setRadius", radius);
+                    // One UI skips a radius that it has just set, and goes by its own number.
+                    XposedHelpers.setIntField(stock, "windowBlurRadius", wanted);
+                    param.setResult(made);
+                    if (loggedBlur || far < 1) return;
+                    loggedBlur = true;
+                    Entry.log("shade blur " + radius + "px, One UI's " + wanted);
+                });
+            }
         });
     }
 
@@ -222,7 +270,8 @@ final class ShadeHooks {
             return;
         }
         // Dark text needs the light sheet, so in light mode it's there for every pull, also from the lock screen.
-        boolean ours = paper(layer.getResources()) ? !code : unlocked && !otherModule(layer);
+        // In dark mode it's behind everything on a Pixel, the PIN pad too.
+        boolean ours = paper(layer.getResources()) ? !code : (unlocked || Overrides.exact) && !otherModule(layer);
         boolean show = samsungShows || ours, before = layer.getVisibility() == View.VISIBLE;
         for (View each : layers) if (each != null) setShown(each, show);
         if (show && !before) refade(binder);
@@ -246,7 +295,7 @@ final class ShadeHooks {
         Resources res = layer.getResources();
         boolean light = paper(res), pad = LightPanel.codeShowing();
         if (light ? pad && !samsungShows : otherModule(layer)) return samsungShows;
-        int color = light && !pad ? Overrides.page(res, false) : page(res);
+        int color = Overrides.sheet(res, !light || pad);
         Drawable background = layer.getBackground();
         if (background instanceof ColorDrawable) {
             if (((ColorDrawable) background).getColor() != color) ((ColorDrawable) background.mutate()).setColor(color);
@@ -256,7 +305,7 @@ final class ShadeHooks {
             if (now == null || now.getDefaultColor() != color) ((GradientDrawable) background.mutate()).setColor(color);
         }
         // Only One UI's normal value or our own. Battery saver and Reduce transparency ask for more.
-        float max = XposedHelpers.getFloatField(layer, "mMaxAlpha"), want = strength(Palette.isNight(res));
+        float max = XposedHelpers.getFloatField(layer, "mMaxAlpha"), want = Overrides.sheetStrength(res, Palette.isNight(res));
         Object ours = XposedHelpers.getAdditionalInstanceField(layer, OURS);
         if (max != want && (Math.abs(max - STOCK) < 0.005f || ours instanceof Float && (Float) ours == max)) {
             XposedHelpers.setFloatField(layer, "mMaxAlpha", want);
@@ -265,14 +314,15 @@ final class ShadeHooks {
         return true;
     }
 
-    /** How much of the blur the tint covers. The app drawer's sheet uses the same. Dark text needs at least some of it. */
-    static float strength(boolean night) { return Math.max(night ? 0 : 0.5f, Math.min(0.95f, (night ? PAGE : PAGE_LIGHT) * Overrides.shade)); }
-
     /** One UI has just built the card's background, or moved it on or off the lock screen. */
     static void fillCard(View row, Class<?> colors) {
         Object background = XposedHelpers.getObjectField(row, "mBackgroundNormal");
         Object layers = background == null ? null : XposedHelpers.getObjectField(background, "mBackground");
         if (!(layers instanceof LayerDrawable) || ((LayerDrawable) layers).getNumberOfLayers() == 0) return;
+        boolean locked = XposedHelpers.getBooleanField(row, "mDimmed"), usual = (Boolean) XposedHelpers.callStaticMethod(colors, "isNeedToUpdated", row);
+        int paint = locked ? lockedPaint(row.getResources()) : paint(row.getResources());
+        // One UI has just made the ordinary ones a lot clearer than they are in the shade.
+        if (locked && usual && paint != 0) XposedHelpers.callMethod(background, "setDrawableAlpha", solid(paint));
         Drawable layer = ((LayerDrawable) layers).getDrawable(0);
         if (!(layer instanceof GradientDrawable)) return;
         GradientDrawable fill = (GradientDrawable) layer;
@@ -281,31 +331,38 @@ final class ShadeHooks {
         // anything that isn't transparent or ours is a solid card
         Object ours = XposedHelpers.getAdditionalInstanceField(fill, OURS);
         if (now[0] != 0 && !(ours instanceof Integer && (Integer) ours == now[0])) return;
-        int color = cardColor(row, colors);
+        int color = cardColor(row, usual, paint, locked);
         if (color == now[0]) return;
         fill.setColors(new int[]{color, color});
         XposedHelpers.setAdditionalInstanceField(fill, OURS, color);
-        if (!loggedCard && color != 0) {
-            loggedCard = true;
-            Entry.log(String.format("notification card filled, #%08x at alpha %d", color, fill.getAlpha()));
-        }
+        if (color == 0 || (loggedCards & (locked ? 2 : 1)) != 0) return;
+        loggedCards |= locked ? 2 : 1;
+        Entry.log(String.format("notification card filled%s, #%08x at alpha %d", locked ? " on the lock screen" : "", color, fill.getAlpha()));
     }
 
-    /** Zero means leave it clear. */
-    private static int cardColor(View row, Class<?> colors) {
-        if (XposedHelpers.getBooleanField(row, "mDimmed") || !(Boolean) XposedHelpers.callMethod(row, "isBlurBackground")) return 0;
-        Resources res = row.getResources();
+    /** The card's color, with how much of it there is in the shade. */
+    private static int paint(Resources res) {
         int id = Ids.of(res, "color", "notification_material_background_color", SYSTEMUI);
-        if (id == 0) return 0;
-        int color = res.getColor(id, null);
+        return id == 0 ? 0 : res.getColor(id, null);
+    }
+
+    /** On a Pixel's lock screen there's no blur behind a card, and it's a solid color. */
+    private static int lockedPaint(Resources res) { return Overrides.exact ? 0xFF000000 | Palette.color(res, Role.CONTAINER, Palette.isNight(res)) : paint(res); }
+
+    /** In dark mode the shade is dark behind it, too. A wallpaper can be anything, so there's more of it on that. */
+    private static int solid(int paint) { return Math.max(LOCKED, Color.alpha(paint)); }
+
+    /** Zero means leave it clear. */
+    private static int cardColor(View row, boolean usual, int paint, boolean locked) {
+        if (paint == 0 || !(Boolean) XposedHelpers.callMethod(row, "isBlurBackground")) return 0;
         // One UI applies this colour's alpha to ordinary cards itself.
-        if ((Boolean) XposedHelpers.callStaticMethod(colors, "isNeedToUpdated", row)) return 0xFF000000 | color;
+        if (usual) return 0xFF000000 | paint;
         // Live ones and progress cards (rides, deliveries) don't get that alpha. App-coloured cards stay stock.
         Object entry = XposedHelpers.getObjectField(row, "mEntryAdapter");
         if (entry == null || !(Boolean) XposedHelpers.callMethod(entry, "isProgressStyle") && !(Boolean) XposedHelpers.callMethod(entry, "isOngoingActivity")) return 0;
         Object sbn = XposedHelpers.callMethod(entry, "getSbn");
         if (sbn == null || (Boolean) XposedHelpers.callMethod(XposedHelpers.callMethod(sbn, "getNotification"), "isColorized")) return 0;
-        return color;
+        return locked ? paint & 0xFFFFFF | solid(paint) << 24 : paint;
     }
 
     /** Compose keeps an sRGB colour as ARGB in the top half of a long. */
@@ -338,11 +395,6 @@ final class ShadeHooks {
         }
     }
 
-    /** What Google's two dark layers come to: accent over near-black. The strength is applied separately. */
-    static int page(Resources res) {
-        return 0xFF000000 | Palette.blend(Palette.blend(Color.BLACK, Palette.neutral900(res), 0.4f), Palette.accent800(res), 0.6f);
-    }
-
     /** {@code samsung} is kept when blur is off and One UI has picked a solid-looking colour. */
     static int tile(Object source, int samsung) {
         if (XposedHelpers.getBooleanField(source, "Z$0") || XposedHelpers.getBooleanField(source, "Z$1")) return samsung;
@@ -354,7 +406,8 @@ final class ShadeHooks {
     /** Behind header buttons and tile boxes. Tiles have their own colours. */
     static int tile(Resources res) {
         if (Palette.isNight(res)) return Overrides.dark(res, TILE_DARK);
-        return paper(res) ? Palette.alpha(0xFF000000 | Overrides.light(res, 0xff), TILE_LIGHT) : darkTile(res);
+        if (!paper(res)) return darkTile(res);
+        return Overrides.exact ? Overrides.light(res, TILE_DARK) : Palette.alpha(0xFF000000 | Overrides.light(res, 0xff), TILE_LIGHT);
     }
 
     /** The same under something white in light mode, like a player without artwork. */

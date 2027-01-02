@@ -1,6 +1,7 @@
 package com.quinnobc.materialone.core;
 
 import android.R;
+import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.Color;
@@ -48,6 +49,46 @@ public final class Palette {
         return shades == null ? res.getColor(R.color.system_neutral1_900, null) : shades.neutral900;
     }
 
+    /**
+     * What a Pixel mixes for itself, each as strong as it is there: the sheet behind the shade, four see-through layers for what's on it (the second one is
+     * for tiles and cards), and a folder's preview and its open card.
+     */
+    public static final int PANEL = 0, LAYER_0 = 1, LAYER = 2, LAYER_2 = 3, LAYER_3 = 4, PREVIEW = 5, FOLDER = 6, MIXES = 7;
+
+    public static int mix(Resources res, int which, boolean night) {
+        Shades shades = shades(res);
+        return shades == null ? mixed(res, which, night) : shades.mixes[which * 2 + (night ? 1 : 0)];
+    }
+
+    private static int mixed(Resources res, int which, boolean night) {
+        int grey = res.getColor(R.color.system_neutral1_500, null);
+        switch (which) {
+            case PANEL: {
+                // Three layers. The one at the bottom is the same dark grey in both modes.
+                int top = alpha(res.getColor(night ? R.color.system_accent1_800 : R.color.system_accent1_100, null), night ? 0.32f : 0.4f);
+                return over(over(top, alpha(tone(grey, night ? 4 : 98), night ? 0.32f : 0.4f)), alpha(0xFF404040, 0.4f));
+            }
+            case LAYER_0: return alpha(res.getColor(night ? R.color.system_accent1_800 : R.color.system_accent1_100, null), 0.5f);
+            case LAYER: return alpha(tone(grey, night ? 6 : 98), 0.54f);
+            case LAYER_2: return night ? alpha(res.getColor(R.color.system_accent1_100, null), 0.15f) : alpha(Color.WHITE, 0.32f);
+            case LAYER_3: return alpha(res.getColor(night ? R.color.system_accent1_100 : R.color.system_accent1_600, null), night ? 0.1f : 0.15f);
+            case PREVIEW: return night ? tone(res.getColor(R.color.system_neutral1_900, null), 12) : res.getColor(R.color.system_accent2_200, null);
+            case FOLDER: return tone(res.getColor(night ? R.color.system_neutral2_900 : R.color.system_neutral1_50, null), night ? 12 : 94);
+            default: throw new IllegalArgumentException();
+        }
+    }
+
+    /** The same color, this light: 0 is black and 100 white. */
+    public static int tone(int color, float light) { return ColorStateList.valueOf(color).withLStar(light).getDefaultColor(); }
+
+    /** One see-through color painted over another. */
+    public static int over(int top, int below) {
+        float a = Color.alpha(top) / 255f, b = Color.alpha(below) / 255f * (1 - a), all = a + b;
+        if (all <= 0) return 0;
+        return Color.argb(Math.round(all * 255), Math.round((Color.red(top) * a + Color.red(below) * b) / all), Math.round((Color.green(top) * a + Color.green(below) * b) / all),
+                Math.round((Color.blue(top) * a + Color.blue(below) * b) / all));
+    }
+
     // ---- Colors are read while drawing, many times a frame, so they're kept.
 
     /** The object behind a Resources. Android makes a new one when the palette changes. */
@@ -63,7 +104,7 @@ public final class Palette {
         private static final long TRUST = 1000;
 
         final WeakReference<Object> from;
-        final int[] colors = new int[Role.values().length * 2];
+        final int[] colors = new int[Role.values().length * 2], mixes = new int[MIXES * 2];
         final int accent800, neutral900;
         final boolean tones;
         volatile long checked;
@@ -77,6 +118,7 @@ public final class Palette {
             }
             accent800 = res.getColor(R.color.system_accent1_800, null);
             neutral900 = res.getColor(R.color.system_neutral1_900, null);
+            for (int i = 0; i < mixes.length; i++) mixes[i] = mixed(res, i / 2, i % 2 == 1);
             checked = SystemClock.uptimeMillis();
         }
 
@@ -116,6 +158,7 @@ public final class Palette {
     public static int print(Resources res) {
         int print = tones ? 1 : 0;
         for (Role role : Role.values()) print = (print * 31 + color(res, role, false)) * 31 + color(res, role, true);
+        for (int i = 0; i < MIXES * 2; i++) print = print * 31 + mix(res, i / 2, i % 2 == 1);
         return (print * 31 + accent800(res)) * 31 + neutral900(res);
     }
 

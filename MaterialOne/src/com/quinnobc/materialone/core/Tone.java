@@ -8,18 +8,52 @@ public final class Tone {
 
     /** @param tone 0 is black, 100 white. @param strength the most chroma to keep. */
     public static int of(int color, float tone, float strength) {
-        double r = linear(Color.red(color)), g = linear(Color.green(color)), b = linear(Color.blue(color));
-        double x = f((0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047);
-        double y = f(0.2126729 * r + 0.7151522 * g + 0.0721750 * b);
-        double z = f((0.0193339 * r + 0.1191920 * g + 0.9503041 * b) / 1.08883);
-        double u = 500 * (x - y), v = 200 * (y - z), chroma = Math.hypot(u, v);
-        double keep = chroma == 0 ? 0 : Math.min(1, strength / chroma);
+        double[] lab = lab(color);
+        double chroma = Math.hypot(lab[1], lab[2]);
+        return fit(tone, lab[1], lab[2], chroma == 0 ? 0 : Math.min(1, strength / chroma));
+    }
+
+    /** As strong as asked for, also when the color itself is paler than that. Grays stay gray. */
+    public static int exactly(int color, float tone, float strength) {
+        double[] lab = lab(color);
+        double chroma = Math.hypot(lab[1], lab[2]);
+        return fit(tone, lab[1], lab[2], chroma < 2 ? 0 : strength / chroma);
+    }
+
+    public static float tone(int color) { return (float) lab(color)[0]; }
+
+    public static float strength(int color) {
+        double[] lab = lab(color);
+        return (float) Math.hypot(lab[1], lab[2]);
+    }
+
+    /** Where a hue can be at its strongest. That's light for a yellow and dark for a blue. */
+    public static float vivid(int color) {
+        float best = 50, most = 0;
+        for (int tone = 30; tone <= 90; tone += 3) {
+            float strength = strength(exactly(color, tone, 130));
+            if (strength <= most) continue;
+            most = strength;
+            best = tone;
+        }
+        return best;
+    }
+
+    private static int fit(float tone, double u, double v, double keep) {
         // If the screen can't show it that strong at this lightness, fade it rather than change its hue.
         for (int i = 0; i < 20; i++, keep *= 0.9) {
             int out = rgb(tone, u * keep, v * keep);
             if (out != 0) return out;
         }
         return rgb(tone, 0, 0);
+    }
+
+    private static double[] lab(int color) {
+        double r = linear(Color.red(color)), g = linear(Color.green(color)), b = linear(Color.blue(color));
+        double x = f((0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047);
+        double y = f(0.2126729 * r + 0.7151522 * g + 0.0721750 * b);
+        double z = f((0.0193339 * r + 0.1191920 * g + 0.9503041 * b) / 1.08883);
+        return new double[]{116 * y - 16, 500 * (x - y), 200 * (y - z)};
     }
 
     /** Zero if the colour doesn't exist in sRGB. */

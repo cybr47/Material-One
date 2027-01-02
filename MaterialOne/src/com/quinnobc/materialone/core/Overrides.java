@@ -39,6 +39,9 @@ public final class Overrides {
 
     private final Resources res;
 
+    /** Whether the shade, its cards, folders and the volume panel get exactly a Pixel's colors. Otherwise there's more of the wallpaper's color in them. */
+    public static boolean exact = true;
+
     /** Whether PanelHooks draws the tiles. Only its icons and labels turn dark on a light tile. */
     public static boolean tiles = true;
 
@@ -47,6 +50,9 @@ public final class Overrides {
      * that takes both the shade's and the quick settings' section.
      */
     public static boolean paper = true;
+
+    /** Whether the row above the notifications is a grid of Pixel tiles, which has room for more than six. */
+    public static boolean topTiles = true;
 
     /** Whether this is One UI Home with its own section on, which then has the say over its menus and folders. */
     public static boolean launcher;
@@ -70,12 +76,15 @@ public final class Overrides {
         o.shade();
         o.panel();
         o.notifications();
+        o.status();
         o.volume();
         o.lock();
         o.home();
         o.drawer();
         o.shapes();
         o.controls();
+        o.prompt();
+        o.shot();
         if (settings) o.settings();
         return o.out;
     }
@@ -279,7 +288,8 @@ public final class Overrides {
         // Plain surface colours are close to white, and over the purple-grey blur they come out grey.
         both("notification_material_background_color", light(res, 0xf7), dark(res, 0xb8));
         // Pop-ups float over apps, so they're close to solid.
-        both("heads_up_notification_background_color", card(res, false, 0.98f), card(res, true, 0.95f));
+        if (exact) auto("heads_up_notification_background_color", CONTAINER);
+        else both("heads_up_notification_background_color", card(res, false, 0.98f), card(res, true, 0.95f));
         if (tiles) {
             both("qs_tile_round_background_off", light(res, 0xe6), dark(res, 0x9e));
             auto("qs_tile_round_background_on", PRIMARY);
@@ -301,7 +311,7 @@ public final class Overrides {
             dark("animated_brightness_sun_icon_color", ON_PRIMARY);
         }
         // "Notification settings" and "Clear": cards scroll underneath.
-        int button = Palette.blend(Palette.color(res, CONTAINER_HIGH, true), Palette.color(res, PRIMARY_CONTAINER, true), 0.4f);
+        int button = exact ? dark(res, 0xff) : Palette.blend(Palette.color(res, CONTAINER_HIGH, true), Palette.color(res, PRIMARY_CONTAINER, true), 0.4f);
         both("notification_shelf_button_background_fill_color", paper ? 0xFF000000 | light(res, 0xff) : button, button);
         if (paper) onPaper();
     }
@@ -402,6 +412,7 @@ public final class Overrides {
 
     /** Cards and tiles in light mode. They have dark text, so they never get too faint to read over a dark app. */
     public static int light(Resources res, int alpha) {
+        if (exact && paper) return layer(res, alpha, false);
         // Paler than the sheet they're on, but not white. On One UI's dark panel they're the sheet's colour instead.
         int color = paper ? Palette.blend(Palette.color(res, SURFACE_BRIGHT, false), Palette.color(res, PRIMARY_CONTAINER, false), PAPER) : card(res, false, 1);
         return (Math.max(0xb3, strength(alpha)) << 24) | (color & 0xFFFFFF);
@@ -412,8 +423,16 @@ public final class Overrides {
 
     /** Google's dark tiles are darker than the panel behind them, not lighter. */
     public static int dark(Resources res, int alpha) {
+        if (exact) return layer(res, alpha, true);
         int color = Palette.blend(Palette.color(res, CONTAINER_LOWEST, true), Palette.color(res, PRIMARY_CONTAINER, true), 0.28f);
         return (strength(alpha) << 24) | (color & 0xFFFFFF);
+    }
+
+    /** A Pixel's cards and tiles all have one strength. A solid one is what theirs comes to on the sheet. */
+    private static int layer(Resources res, int alpha, boolean night) {
+        int layer = Palette.mix(res, Palette.LAYER, night);
+        if (alpha == 0xff) return Palette.over(layer, 0xFF000000 | Palette.mix(res, Palette.PANEL, night));
+        return strength(layer >>> 24) << 24 | layer & 0xFFFFFF;
     }
 
     private static int strength(int alpha) { return Math.min(255, Math.round(alpha * shade)); }
@@ -427,15 +446,24 @@ public final class Overrides {
         ref("qs_tile_round_background_on_stroke", android.R.color.transparent);
         ref("qs_tile_round_background_off_stroke", android.R.color.transparent);
         ref("qs_tile_container_bg_border_color", android.R.color.transparent);
+        // SystemUI makes this many of the tiles above the notifications.
+        if (topTiles) out.add(new Item(section, "integer", "sec_quick_qs_panel_max_columns", Table.TYPE_NUMBER, TopPlan.MOST, false, 0));
         // Pixel's 40dp header buttons.
         dp("sec_qs_button_width", 40);
         dp("sec_qs_button_height", 40);
         dp("sec_qs_button_container_size", 40);
         dp("sec_qs_buttons_container_height", 40);
         // Cover screen, then inner screen and landscape.
-        dp("qs_header_clock_text_size_wallet", 30);
-        dp("qs_header_date_text_size_wallet", 16);
+        // 14sp grown by 2.57, and 14.
+        dp("qs_header_clock_text_size_wallet", 36);
+        dp("qs_header_date_text_size_wallet", 14);
         dp("clock_text_size", 28);
+    }
+
+    /** Google's clock is a little smaller. Margins and the carrier's name are in StatusBarHooks, and the icons in ResourceHooks. */
+    private void status() {
+        section = Prefs.STATUS;
+        dp("status_bar_clock_size", 14);
     }
 
     /** Which cards belong together is worked out in NotificationHooks. */
@@ -449,6 +477,9 @@ public final class Overrides {
         dp("notification_children_container_divider_height", 2);
         // The edge of a second card under a closed group. The count on the card already says there are more.
         dp("notification_children_overlapped_size", 0);
+        // "Clear all" and the symbols next to it, see CardHooks.
+        dp("sec_notification_shelf_text_area_height", 40);
+        dp("sec_notification_shelf_padding_horizontal", 0);
         // What opens when a card is held. Its shape and motion are in HoldHooks.
         int day = 0xFF000000 | light(res, 0xff), night = 0xFF000000 | dark(res, 0xff);
         both("sec_notification_guts_header_bg_color", day, night);
@@ -500,6 +531,7 @@ public final class Overrides {
 
     /** The default closed folder. Lighter than a card in dark mode, since it sits right on the wallpaper. */
     public static int folder(Resources res, boolean night) {
+        if (exact) return Palette.mix(res, Palette.PREVIEW, night);
         return night ? Palette.blend(Palette.color(res, CONTAINER, true), Palette.color(res, PRIMARY_CONTAINER, true), 0.5f) : card(res, false, 1);
     }
 
@@ -512,9 +544,10 @@ public final class Overrides {
         both("close_folder_color1", folder(res, false), folder(res, true));
         both("folder_icon_default_background_color", folder(res, false), folder(res, true));
         // An open folder is a card. The full-screen kind has white labels, so it only gets a tint.
-        card("popup_folder_background_color", 1);
-        card("popup_folder_background_color_realtime_blur", 0.94f);
-        card("popup_folder_dim_only_background_color", 1);
+        for (String name : new String[]{"popup_folder_background_color", "popup_folder_background_color_realtime_blur", "popup_folder_dim_only_background_color"}) {
+            if (exact) both(name, Palette.mix(res, Palette.FOLDER, false), Palette.mix(res, Palette.FOLDER, true));
+            else card(name, name.endsWith("realtime_blur") ? 0.94f : 1);
+        }
         clear("popup_folder_background_stroke_color");
         clear("folder_background_stroke_color");
         both("folder_background_color", faded(PRIMARY_CONTAINER, false, 0x4d), faded(PRIMARY_CONTAINER, true, 0x59));
@@ -616,16 +649,29 @@ public final class Overrides {
     }
 
     /** The volume panel: solid, near black in dark mode like a Pixel's, a notification card's color in light mode. */
-    public static int sound(Resources res, boolean night) { return night ? Palette.blend(0xFF000000, Palette.neutral900(res), 0.5f) : card(res, false, 1); }
+    public static int sound(Resources res, boolean night) { return exact ? Palette.color(res, SURFACE, night) : night ? Palette.blend(0xFF000000, Palette.neutral900(res), 0.5f) : card(res, false, 1); }
 
     /** The empty part of its sliders. On a Pixel that's exactly a touch of the accent on the panel. */
-    public static int groove(Resources res, boolean night) { return Palette.blend(sound(res, night), Palette.color(res, PRIMARY, night), night ? 0.13f : 0.16f); }
+    public static int groove(Resources res, boolean night) { return exact ? Palette.color(res, CONTAINER_HIGHEST, night) : Palette.blend(sound(res, night), Palette.color(res, PRIMARY, night), night ? 0.13f : 0.16f); }
 
     /** Pop-ups, and the solid version of a notification card. */
     public static int card(Resources res, boolean night, float strength) {
         int color = night ? Palette.blend(Palette.color(res, CONTAINER, true), Palette.color(res, PRIMARY_CONTAINER, true), 0.3f)
                 : Palette.blend(Palette.color(res, SURFACE_BRIGHT, false), Palette.color(res, PRIMARY_CONTAINER, false), 0.8f);
         return Palette.alpha(0xFF000000 | color, strength);
+    }
+
+    /** The sheet behind the shade and the app drawer, solid. How much of it there is comes from {@link #sheetStrength}. */
+    public static int sheet(Resources res, boolean night) {
+        if (exact) return 0xFF000000 | Palette.mix(res, Palette.PANEL, night);
+        // Two dark layers of Google's: accent over near-black.
+        return night ? 0xFF000000 | Palette.blend(Palette.blend(0xFF000000, Palette.neutral900(res), 0.4f), Palette.accent800(res), 0.6f) : page(res, false);
+    }
+
+    /** How much of the blur the sheet covers. Dark text needs at least some of it, over dark apps too. */
+    public static float sheetStrength(Resources res, boolean night) {
+        float usual = exact ? (Palette.mix(res, Palette.PANEL, night) >>> 24) / 255f : night ? 0.54f : 0.68f;
+        return Math.max(night ? 0 : 0.5f, Math.min(0.95f, usual * shade));
     }
 
     /** What Settings' cards sit on. The palette's own step is close to grey next to white cards. */
@@ -701,6 +747,45 @@ public final class Overrides {
     private void shades(String name, int day, int night) {
         out.add(new Item(section, "color", name + "_light", Table.TYPE_INT_COLOR, day, false, 0));
         out.add(new Item(section, "color", name + "_dark", Table.TYPE_INT_COLOR, night, false, 0));
+    }
+
+    /** The fingerprint and PIN prompt. Its shapes and icon are in PromptHooks. */
+    private void prompt() {
+        section = Prefs.PROMPT;
+        for (String name : new String[]{"biometric_prompt_dialog_color", "auth_credential_background_color"}) both(name, page(res, false), page(res, true));
+        for (String name : new String[]{"biometric_prompt_title_text_color", "auth_credential_title_text_color", "biometric_prompt_description_text_color", "auth_credential_body_text_color",
+                "auth_credential_input_text_color", "biometric_prompt_password_color"}) auto(name, ON_SURFACE);
+        for (String name : new String[]{"biometric_prompt_logo_text_color", "biometric_prompt_subtitle_text_color", "auth_credential_subtitle_text_color", "biometric_prompt_list_box_item_color",
+                "biometric_prompt_description_icon_color"}) both(name, quiet(res, false), quiet(res, true));
+        both("biometric_prompt_divider_color", faded(ON_SURFACE_VARIANT, false, 0x33), faded(ON_SURFACE_VARIANT, true, 0x33));
+        for (String name : new String[]{"biometric_prompt_negative_text_color", "biometric_prompt_more_option_button_color", "auth_credential_password_cursor_color", "auth_credential_password_line_color",
+                "auth_credential_pattern_draw_regular_color", "biometric_prompt_credential_pattern_color", "biometric_prompt_positive_button_color"}) auto(name, PRIMARY);
+        auto("biometric_prompt_positive_text_color", ON_PRIMARY);
+        auto("auth_credential_pattern_draw_error_color", ERROR);
+        // Fingerprint or face, where both are set up.
+        auto("biometric_prompt_switch_track", PRIMARY_CONTAINER);
+        auto("biometric_prompt_switch_thumb", PRIMARY);
+        auto("biometric_prompt_switch_thumb_text", ON_PRIMARY);
+        auto("biometric_prompt_switch_track_text", ON_PRIMARY_CONTAINER);
+    }
+
+    /** The bar after a screenshot. Its buttons are in ShotHooks. */
+    private void shot() {
+        section = Prefs.SHOT;
+        // The picture starts 6dp into a view that starts here, and has a frame of 4dp: that's Android's 12dp from the edge.
+        dp("capture_main_ui_thumbnail_margin_start", 10);
+        dp("stand_alone_capture_thumb_start_margin", 6);
+        // Down to the bar, which is 12dp higher now: 6 + 18 - 12 leaves the frame and Android's 8dp.
+        dp("thumbnail_padding_from_toolbar_for_anim", 18);
+        dp("stand_alone_thumbnail_toolbar_margin", 59);
+        dp("stand_alone_thumbnail_width", 80);
+        dp("screen_capture_thumbnail_background_radius", 12);
+        dp("screen_capture_thumbnail_radius", 8);
+        dp("screenshot_vision_text_layout_container_size", 48);
+        dp("screenshot_vision_text_layout_size", 48);
+        dp("screenshot_vision_text_icon_size", 24);
+        dp("vision_text_button_radius", 24);
+        dp("screenshot_vision_text_layout_margin_end", 0);
     }
 
     private void shapes() {

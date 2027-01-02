@@ -80,6 +80,7 @@ final class HomeDepth {
             return;
         }
         if (last != null) last.clear();
+        HomeReveal.end();
         now = new HomeDepth(home, wallpaper);
         // An app that closes was in front, so home starts out all the way back.
         now.depth = opens ? 0 : 1;

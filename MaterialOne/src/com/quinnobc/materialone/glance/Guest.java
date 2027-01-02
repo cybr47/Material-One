@@ -7,10 +7,11 @@ import android.appwidget.AppWidgetProviderInfo;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Bundle;
+import android.os.UserManager;
 import android.widget.RemoteViews;
 
 /**
- * Another app's widget that One UI Home keeps out of sight, to read what that app knows. Apps bring their widgets up to
+ * Another app's widget that One UI Home, or SystemUI, keeps out of sight, to read what that app knows. Apps bring their widgets up to
  * date by themselves, so this costs nothing extra, and they decide what's in there. Only listened to while At a Glance
  * can be seen.
  */
@@ -74,6 +75,8 @@ abstract class Guest {
     }
 
     private void find() {
+        // Before the first unlock no app has a widget. Next time there will be.
+        if (!context.getSystemService(UserManager.class).isUserUnlocked()) return;
         looked = true;
         AppWidgetManager widgets = AppWidgetManager.getInstance(context);
         AppWidgetProviderInfo found = choose(widgets);

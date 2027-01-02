@@ -35,9 +35,10 @@ final class SleepHooks {
 
     /**
      * The shape is the one of LiftReveal, which SystemUI uses when the screen comes on: a light below the screen that gets lower
-     * and narrower. "opacity" runs from 1 to 0 on One UI's curve; the two formulas turn that into Pixel's curve, up to the
-     * point where the last bit of the screen is dark. They're within 4% of the real thing. At 1 nothing is changed at all,
-     * because the picture is on screen for a few frames before it starts to move.
+     * and narrower. "opacity" runs from 1 to 0 on One UI's curve. The first formula gives it a Pixel's timing, measured from a 120 fps
+     * recording: a little later than One UI at first, and then quicker. The other two turn that into the light's
+     * height, up to the point where the last bit of the screen is dark. They're within 4% of the real thing. At 1 nothing is changed at
+     * all, because the picture is on screen for a few frames before it starts to move.
      */
     private static final String PROGRAM = "#extension GL_OES_EGL_image_external : require\n"
             + "precision highp float;\n"
@@ -45,7 +46,9 @@ final class SleepHooks {
             + "uniform float opacity;\n"
             + "varying vec2 UV;\n"
             + "void main() {\n"
-            + "    float o = clamp(opacity, 0.0, 1.0), s = sqrt(o);\n"
+            + "    float q = clamp(1.0 - opacity, 0.0, 1.0);\n"
+            + "    q = clamp(q * (0.572 + q * (-1.252 + q * (3.434 - 1.754 * q))), 0.0, 1.0);\n"
+            + "    float o = 1.0 - q, s = sqrt(o);\n"
             + "    float light = 0.024 + s * (0.133 + s * (2.422 + s * (-6.367 + s * (9.197 - 4.409 * s))));\n"
             + "    float start = o < 1.0 ? min(1.0, 4.5 * pow(1.0 - o, 0.75)) : 0.0;\n"
             + "    float wide = 0.5 + 2.0 * max(0.0, (light - 0.35) / 0.65), high = 0.1 + 2.0 * light;\n"

@@ -15,6 +15,7 @@ import java.util.TreeMap;
 public final class Table {
     public static final int TYPE_REFERENCE = 0x01;
     public static final int TYPE_DIMENSION = 0x05;
+    public static final int TYPE_NUMBER = 0x10;
     public static final int TYPE_INT_COLOR = 0x1c;
 
     private static final int NIGHT = 0x20;

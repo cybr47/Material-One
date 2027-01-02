@@ -3,6 +3,7 @@ package com.quinnobc.materialone.ui;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -10,6 +11,7 @@ import android.widget.LinearLayout;
 import com.quinnobc.materialone.R;
 import com.quinnobc.materialone.core.Prefs;
 import com.quinnobc.materialone.core.Role;
+import com.quinnobc.materialone.core.Status;
 import com.quinnobc.materialone.core.Version;
 
 import java.util.ArrayList;
@@ -19,6 +21,14 @@ import java.util.List;
 
 /** The main screen: is it on, is it running everywhere, and where to change what. */
 public final class MainActivity extends Page {
+    /** Wallpaper and style has a row that goes to one of the pages, and only this activity can be opened from there. */
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        if (state != null || !Status.PAGE_LOCK.equals(getIntent().getStringExtra(Status.PAGE))) return;
+        open(Parts.group(Prefs.CLOCK));
+        finish();
+    }
+
     @Override void fill(LinearLayout page) {
         page.addView(text("Material One", 36, 400, Role.ON_SURFACE), margins(8, 32, 8, 20));
         boolean active = System.getProperty(Prefs.ACTIVE) != null && shared, on = prefs.getBoolean(Prefs.MASTER, true);
@@ -76,8 +86,23 @@ public final class MainActivity extends Page {
 
     private void open(int group) { startActivity(new Intent(this, PartsActivity.class).putExtra(PartsActivity.GROUP, group)); }
 
-    /** What's really running, app by app. */
+    /** Somebody wants to see it app by app, though all is well. */
+    private boolean details;
+
+    /** What's really running. That's one line when all is well, so the pages below are on the screen from the start. */
     private void status(LinearLayout page) {
+        String words = running.well();
+        if (words != null && !details) {
+            LinearLayout row = row();
+            row.addView(words("Running everywhere", words, Role.ON_SURFACE, Role.ON_SURFACE_VARIANT));
+            row.addView(glyph(R.drawable.ic_ok, Role.PRIMARY));
+            row.setOnClickListener(v -> {
+                details = true;
+                refresh();
+            });
+            block(page, Collections.singletonList(row));
+            return;
+        }
         page.addView(heading("Running now"));
         List<View> rows = new ArrayList<>();
         for (String app : new String[]{Parts.HOME, Parts.SYSTEMUI, Parts.SETTINGS, Parts.SEARCH}) {
@@ -98,6 +123,14 @@ public final class MainActivity extends Page {
             row.addView(words("System Framework", wrong == null ? "Up to date" : wrong, Role.ON_SURFACE, Role.ON_SURFACE_VARIANT));
             if (wrong == null) row.addView(glyph(R.drawable.ic_ok, Role.PRIMARY));
             rows.add(row);
+        }
+        if (prefs.getBoolean(Prefs.MASTER, true)) {
+            for (String app : Parts.missing(this, prefs)) {
+                LinearLayout row = row();
+                row.setMinimumHeight(dp(64));
+                row.addView(words(Parts.name(app), "Not seen yet. Tick " + Parts.name(app) + " for Material One in LSPosed, then restart below", Role.ON_SURFACE, Role.ON_SURFACE_VARIANT));
+                rows.add(row);
+            }
         }
         List<String> behind = running.behind();
         boolean going = running.restarting();

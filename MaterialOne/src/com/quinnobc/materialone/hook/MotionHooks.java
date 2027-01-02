@@ -33,7 +33,7 @@ final class MotionHooks {
     private static final String MOVE = "com.honeyspace.transition.", UI = "com.honeyspace.ui.";
     /** How much home fades while it's behind an app that opens. One UI takes it away completely. */
     static final float DIM = 0.25f;
-    /** Google's pages settle in four fifths of the time One UI's do. The curve is the same. */
+    /** Google's pages settle in four fifths of the time One UI's do after a throw. The curve is the same, and so is the time after a slow swipe. */
     private static final float SETTLE = 0.8f;
     private static final long OPEN = 500, FADE_IN = 200;
 
@@ -231,11 +231,15 @@ final class MotionHooks {
 
     private static void pages(ClassLoader loader) throws NoSuchMethodException {
         Class<?> pages = XposedHelpers.findClass(UI + "common.FastRecyclerView", loader);
+        Method slow = Calls.find(pages, "getPageSnapDuration");
         // (page, distance, time)
         XposedBridge.hookMethod(pages.getDeclaredMethod("snapToPage", int.class, int.class, int.class), new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
                 int stock = (Integer) param.args[2];
-                if (stock <= 0) return;
+                int[] usual = {0};
+                Entry.guardOnce("page swiping", () -> usual[0] = (Integer) slow.invoke(param.thisObject));
+                // That's a page that was let go of, not thrown.
+                if (stock <= 0 || stock == usual[0]) return;
                 param.args[2] = Math.max(1, Math.round(stock * SETTLE));
                 if (toldPage) return;
                 toldPage = true;
@@ -276,7 +280,7 @@ final class MotionHooks {
                 int parts = HomeReveal.play(home, Math.max(0, (Long) param.args[2]));
                 if (toldUnlock) return;
                 toldUnlock = true;
-                Entry.log("unlocked to home, " + parts + " parts from the bottom up");
+                Entry.log("unlocked to home, " + parts + " parts");
             });
         }
     };

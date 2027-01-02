@@ -7,6 +7,8 @@ public final class Glance {
 
     // Switches, all on to begin with. They work right away, without a restart.
     public static final String WEATHER = "glance_weather", CALENDAR = "glance_calendar", ALARM = "glance_alarm", LIVE = "glance_live", LIGHT = "glance_light", DEVICES = "glance_devices", GOOGLE = "glance_google", BATTERY = "glance_battery", MUSIC = "glance_music";
+    /** Whether the lock screen has it, too. */
+    public static final String LOCK = "glance_lock";
     public static final String[] CARDS = {WEATHER, CALENDAR, ALARM, MUSIC, BATTERY, LIVE, LIGHT, DEVICES, GOOGLE};
 
     /** One UI Home asks SystemUI for what's in the calendar, and SystemUI says when that has changed. */

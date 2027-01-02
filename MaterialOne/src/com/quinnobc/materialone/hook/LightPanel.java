@@ -122,9 +122,22 @@ final class LightPanel {
                         watch();
                     }
                     // On the inner screen they stay on the wallpaper, next to the panel. One UI has other colours for that.
-                    if (param.args[0] != panel.get(model.get(param.thisObject))) return;
+                    if (param.args[0] != panel.get(model.get(param.thisObject))) {
+                        if (!InnerShade.covers()) return;
+                        // With our sheet behind them, too. Those are needed again when it's gone.
+                        Object look = param.args[0];
+                        param.setObjectExtra("had", new Object[]{XposedHelpers.getFloatField(look, "iconIntensity"), XposedHelpers.getIntField(look, "iconTintColor"), XposedHelpers.getIntField(look, "iconForegroundColor")});
+                    }
                     tint(param.args[0], PanelHooks.resources());
                 });
+            }
+
+            @Override protected void afterHookedMethod(MethodHookParam param) {
+                Object[] had = (Object[]) param.getObjectExtra("had");
+                if (had == null) return;
+                XposedHelpers.setFloatField(param.args[0], "iconIntensity", (Float) had[0]);
+                XposedHelpers.setIntField(param.args[0], "iconTintColor", (Integer) had[1]);
+                XposedHelpers.setIntField(param.args[0], "iconForegroundColor", (Integer) had[2]);
             }
         });
     }
@@ -135,6 +148,12 @@ final class LightPanel {
         XposedHelpers.setIntField(look, "iconTintColor", ink(res));
         // Digits inside an icon.
         XposedHelpers.setIntField(look, "iconForegroundColor", paper ? 0xEEFFFFFF : 0xFF000000);
+    }
+
+    /** The sheet has come or gone behind them. */
+    static void recolor() {
+        Object controller = icons.get();
+        if (controller != null) XposedHelpers.callMethod(controller, "updateViewColors");
     }
 
     private static boolean watching;
@@ -420,7 +439,7 @@ final class LightPanel {
     }
 
     /** Dark enough for white text by itself. */
-    private static int night(Resources res) { return Palette.alpha(Palette.blend(ShadeHooks.page(res), 0xFF000000 | ShadeHooks.darkTile(res), 0.16f), 0.92f); }
+    private static int night(Resources res) { return Palette.alpha(Palette.blend(Overrides.sheet(res, true), 0xFF000000 | ShadeHooks.darkTile(res), 0.16f), 0.92f); }
 
     /** The older page for earbuds has white text in its layouts. Its boxes are on a dark page then, see ShadeHooks. */
     private static void soundBoxes(ClassLoader loader) {

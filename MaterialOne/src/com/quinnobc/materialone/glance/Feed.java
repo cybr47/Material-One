@@ -52,8 +52,8 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 /**
- * Everything At a Glance knows. It lives in One UI Home, which already hears about notifications, alarms, the
- * flashlight and Bluetooth. The weather comes from Samsung Weather, what's in Samsung Calendar comes from SystemUI, and
+ * Everything At a Glance knows. For the home screen it lives in One UI Home, and for the lock screen in SystemUI. Both already hear about
+ * notifications, alarms, the flashlight and Bluetooth. The weather comes from Samsung Weather, what's in Samsung Calendar comes from SystemUI, and
  * nothing is looked up while nobody's looking.
  */
 public final class Feed {
@@ -63,6 +63,27 @@ public final class Feed {
     /** False when nothing on the phone takes it. */
     interface Opener { boolean open(Intent intent); }
 
+    /** The lock screen: what's different there. */
+    public interface Lock {
+        /** Things only open once the phone is unlocked. */
+        void open(Intent intent);
+
+        void send(PendingIntent intent);
+
+        /**
+         * The first card's own things have a place of their own there, below or next to the clock.
+         *
+         * @param wanted whether there should be weather. Then it can still be missing, before the first unlock for one
+         */
+        void day(CharSequence date, View.OnClickListener calendar, Card.Bit weather, Card.Bit alarm, boolean wanted);
+
+        /** Whether the words have to be dark. */
+        boolean dark();
+
+        /** Whether everybody who picks up the phone may read what's in here. */
+        boolean open();
+    }
+
     private static final long MINUTE = 60_000, HOUR = 60 * MINUTE;
     private static final String CALENDAR = "com.samsung.android.calendar";
     private static final Set<String> CLOCKS = Set.of("com.sec.android.app.clockpackage", "com.google.android.deskclock");
@@ -70,6 +91,7 @@ public final class Feed {
 
     private final Context context;
     private final Log log;
+    private final Lock lock;
     private final Handler main = new Handler(Looper.getMainLooper()), work;
     private final Set<GlanceView> views = new LinkedHashSet<>();
     private final Runnable show = this::show;
@@ -91,19 +113,23 @@ public final class Feed {
     private boolean charging;
     private long left = -1;
 
-    public Feed(Context context, Log log) {
+    public Feed(Context context, Log log) { this(context, log, null); }
+
+    /** @param lock null for the home screen */
+    public Feed(Context context, Log log, Lock lock) {
         this.context = context;
         this.log = log;
+        this.lock = lock;
         HandlerThread thread = new HandlerThread("materialone-glance", Process.THREAD_PRIORITY_BACKGROUND);
         thread.start();
         work = new Handler(thread.getLooper());
         weather = new Weather(context, log, this::changed);
         google = new Google(context, log, this::changed);
-        music = new Music(context, log, this::changed);
+        music = new Music(context, log, this::changed, this::send);
         listen();
     }
 
-    public GlanceView view(Context context) { return new GlanceView(context, this::eyes); }
+    public GlanceView view(Context context) { return new GlanceView(context, this::eyes, lock != null); }
 
     private void eyes(GlanceView view, boolean seen) {
         if (seen ? !views.add(view) : !views.remove(view)) return;
@@ -121,15 +147,17 @@ public final class Feed {
     }
 
     /** Several things often change together. */
-    private void changed() {
+    public void changed() {
         main.removeCallbacks(show);
         main.postDelayed(show, 80);
     }
 
     private void show() {
         if (views.isEmpty()) return;
-        boolean dark = Settings.System.getInt(context.getContentResolver(), "need_dark_font", 0) == 1;
-        List<Card> cards = cards(System.currentTimeMillis(), dark);
+        boolean dark = lock != null ? lock.dark() : Settings.System.getInt(context.getContentResolver(), "need_dark_font", 0) == 1;
+        long now = System.currentTimeMillis();
+        List<Card> cards = lock != null && !on(Glance.LOCK) ? new ArrayList<>() : cards(now, dark);
+        if (lock != null) safely("date", () -> lock.day(date(now), day(now), sky(), alarm(now), on(Glance.WEATHER)));
         boolean first = true;
         for (GlanceView view : views) {
             // Google's page is one single view, so it can only be in one place.
@@ -194,15 +222,22 @@ public final class Feed {
                 if (!views.isEmpty()) ask(true);
             }
         }));
+        if (lock != null) {
+            Agenda.watch(() -> main.post(this::again));
+            return;
+        }
         safely("calendar", () -> context.registerReceiver(new BroadcastReceiver() {
-            @Override public void onReceive(Context c, Intent intent) {
-                looked = 0;
-                if (!views.isEmpty()) calendar();
-            }
+            @Override public void onReceive(Context c, Intent intent) { again(); }
         }, new IntentFilter(Glance.CHANGED), Glance.FROM_SYSTEMUI, main, Context.RECEIVER_EXPORTED));
         safely("text color", () -> context.getContentResolver().registerContentObserver(Settings.System.getUriFor("need_dark_font"), false, new ContentObserver(main) {
             @Override public void onChange(boolean self) { changed(); }
         }));
+    }
+
+    /** Something in the calendar has changed. */
+    private void again() {
+        looked = 0;
+        if (!views.isEmpty()) calendar();
     }
 
     private void watch(boolean on) {
@@ -277,6 +312,17 @@ public final class Feed {
         long time = SystemClock.elapsedRealtime();
         if (!on(Glance.CALENDAR) || looked != 0 && time - looked < 15 * MINUTE) return;
         looked = time;
+        if (lock != null) {
+            // This is SystemUI, so it can look for itself.
+            work.post(() -> safely("calendar", () -> {
+                List<Bundle> got = Agenda.events(context);
+                main.post(() -> {
+                    events = got;
+                    changed();
+                });
+            }));
+            return;
+        }
         safely("calendar", () -> context.sendOrderedBroadcast(new Intent(Glance.ASK).setPackage(Glance.SYSTEMUI).addFlags(Intent.FLAG_RECEIVER_FOREGROUND | Intent.FLAG_RECEIVER_REGISTERED_ONLY), null, new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent intent) {
                 Bundle answer = getResultExtras(false);
@@ -361,10 +407,12 @@ public final class Feed {
         }
         Icon small = of.getSmallIcon();
         Drawable icon = small == null ? null : small.loadDrawable(context);
-        View.OnClickListener open = of.contentIntent == null ? null : v -> send(log, of.contentIntent);
+        View.OnClickListener open = of.contentIntent == null ? null : v -> send(of.contentIntent);
         boolean ours = CLOCKS.contains(n.getPackageName());
         Card card = new Card("live " + n.getKey(), ours ? 95 : 92, title, open);
         if (clock) {
+            // The clock app's own icon would be a clock for both of these.
+            if (ours) icon = Symbol.of(context, e.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN) ? "hourglass" : "timer");
             card.clock(of.when - System.currentTimeMillis() + SystemClock.elapsedRealtime(), !e.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN));
             text = text == null ? title : title + "  ·  " + text;
         }
@@ -384,7 +432,7 @@ public final class Feed {
     List<Card> cards(long now, boolean dark) {
         List<Card> out = new ArrayList<>();
         add(out, "events", () -> events(out, now));
-        if (on(Glance.LIVE)) for (StatusBarNotification n : new ArrayList<>(live.values())) add(out, "live", () -> live(n));
+        if (on(Glance.LIVE)) for (StatusBarNotification n : new ArrayList<>(live.values())) if (open() || CLOCKS.contains(n.getPackageName()) || n.getNotification().visibility == Notification.VISIBILITY_PUBLIC) add(out, "live", () -> live(n));
         add(out, "flashlight", this::light);
         if (on(Glance.MUSIC)) add(out, "music", () -> music.card(46, Symbol.of(context, "music_note")));
         add(out, "battery", this::power);
@@ -392,8 +440,8 @@ public final class Feed {
             devices(out);
             return null;
         });
-        add(out, "Google", () -> google.page() == null ? null : new Card("google", 50, "", null).holding(google.page()));
-        out.add(today(now));
+        add(out, "Google", () -> google.page() == null || !open() ? null : new Card("google", 50, "", null).holding(google.page()));
+        if (lock == null) out.add(today(now));
         out.sort((a, b) -> b.rank - a.rank);
         return out;
     }
@@ -408,24 +456,32 @@ public final class Feed {
         });
     }
 
+    /** Always on the home screen. */
+    private boolean open() { return lock == null || lock.open(); }
+
+    private static CharSequence date(long now) { return DateFormat.format(DateFormat.getBestDateTimePattern(java.util.Locale.getDefault(), "EEEMMMd"), now); }
+
+    private View.OnClickListener day(long now) { return calendar(new Intent(Intent.ACTION_VIEW, ContentUris.withAppendedId(CalendarContract.CONTENT_URI.buildUpon().appendPath("time").build(), now))); }
+
     private Card today(long now) {
-        View.OnClickListener day = calendar(new Intent(Intent.ACTION_VIEW, ContentUris.withAppendedId(CalendarContract.CONTENT_URI.buildUpon().appendPath("time").build(), now)));
-        Card card = new Card("today", 40, DateFormat.format(DateFormat.getBestDateTimePattern(java.util.Locale.getDefault(), "EEEMMMd"), now), day);
-        Card.Bit sky = sky();
-        if (sky != null) card.bits.add(sky);
-        if (on(Glance.ALARM)) {
-            AlarmManager.AlarmClockInfo next = context.getSystemService(AlarmManager.class).getNextAlarmClock();
-            // Some calendars use an alarm for their own reminders, days ahead.
-            if (next != null && next.getTriggerTime() > now && next.getTriggerTime() - now < 12 * HOUR) card.add(Symbol.of(context, "alarm"), true, time(next.getTriggerTime()), open(new Intent(AlarmClock.ACTION_SHOW_ALARMS)));
-        }
+        Card card = new Card("today", 40, date(now), day(now));
+        for (Card.Bit bit : new Card.Bit[]{sky(), alarm(now)}) if (bit != null) card.bits.add(bit);
         return card;
     }
 
-    /** With Samsung Weather's own line, like "Rain likely tonight". Only on the card with the date. */
+    private Card.Bit alarm(long now) {
+        if (!on(Glance.ALARM)) return null;
+        AlarmManager.AlarmClockInfo next = context.getSystemService(AlarmManager.class).getNextAlarmClock();
+        // Some calendars use an alarm for their own reminders, days ahead.
+        if (next == null || next.getTriggerTime() <= now || next.getTriggerTime() - now >= 12 * HOUR) return null;
+        return new Card.Bit(Symbol.of(context, "alarm"), true, time(next.getTriggerTime()), open(new Intent(AlarmClock.ACTION_SHOW_ALARMS)));
+    }
+
+    /** With Samsung Weather's own line, like "Rain likely tonight". Only on the card with the date. The lock screen has no room for it. */
     private Card.Bit sky() {
         Weather.Sky now = weather.sky();
         if (now == null) return null;
-        return new Card.Bit(weather.picture(), false, now.words != null ? now.degrees + "  ·  " + now.words : now.degrees, v -> weather.open(i -> start(v, i)));
+        return new Card.Bit(weather.picture(), false, now.words != null && lock == null ? now.degrees + "  ·  " + now.words : now.degrees, v -> weather.open(i -> start(v, i)));
     }
 
     /** What's on in the next three hours, and in the evening the first thing tomorrow. */
@@ -440,7 +496,8 @@ public final class Feed {
             if (end <= now || now - begin > 10 * MINUTE || shown == 3 || begin - now > 3 * HOUR && !(tomorrow && evening && shown == 0)) continue;
             shown++;
             String name = event.getString(Glance.TITLE), where = event.getString(Glance.WHERE);
-            if (TextUtils.isEmpty(name)) name = "Event";
+            if (TextUtils.isEmpty(name) || !open()) name = "Event";
+            if (!open()) where = null;
             long minutes = (begin - now + MINUTE - 1) / MINUTE;
             String title = begin <= now ? name + " now" : minutes < 60 ? name + " in " + minutes + " min" : tomorrow ? name + " tomorrow" : name + " at " + time(begin);
             // "10:30 – 11:00 AM". Past midnight that would come with both dates.
@@ -511,6 +568,12 @@ public final class Feed {
 
     private boolean start(View from, Intent intent) {
         try {
+            if (lock != null) {
+                // It says nothing when nobody takes it.
+                if (context.getPackageManager().resolveActivity(intent, 0) == null) throw new android.content.ActivityNotFoundException();
+                lock.open(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                return true;
+            }
             context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), ActivityOptions.makeScaleUpAnimation(from, 0, 0, from.getWidth(), from.getHeight()).toBundle());
             return true;
         } catch (android.content.ActivityNotFoundException | SecurityException e) {
@@ -519,8 +582,12 @@ public final class Feed {
         }
     }
 
-    static void send(Log log, PendingIntent intent) {
+    private void send(PendingIntent intent) {
         try {
+            if (lock != null) {
+                lock.send(intent);
+                return;
+            }
             intent.send(ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle());
         } catch (Throwable t) {
             log.failed("At a Glance: tap", t);

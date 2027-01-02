@@ -10,8 +10,10 @@ import android.graphics.drawable.Drawable;
 
 import com.quinnobc.materialone.core.Palette;
 
+import java.util.function.IntPredicate;
+
 /**
- * A tile in the compact row, always round like every other small tile. It takes the place of the oval One UI tints and
+ * A tile in the compact row: round, or a rounded square while it's on. It takes the place of the oval One UI tints and
  * fades from one tint to the next.
  */
 public final class TileShape extends Drawable {
@@ -22,16 +24,24 @@ public final class TileShape extends Drawable {
     private final int size;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Motion fade = new Motion(1, 700, 1);
+    private final IntPredicate square;
     private int from, to, alpha = 255;
+    private float corner = OFF, was = OFF;
     private boolean drawn;
 
-    public TileShape(int size) { this.size = size; }
+    /** @param square whether a tile with this tint, which is all One UI tells us, has square corners */
+    public TileShape(int size, IntPredicate square) {
+        this.size = size;
+        this.square = square;
+    }
 
     @Override public void setTintList(ColorStateList tint) {
         int color = tint == null ? 0 : tint.getDefaultColor();
         if (color == to) return;
         from = Palette.blend(from, to, fade.value());
+        was += (corner - was) * fade.value();
         to = color;
+        corner = square.test(color) ? ON : OFF;
         fade.snap(0);
         if (drawn && isVisible()) fade.to(1);
         else fade.snap(1);
@@ -42,7 +52,7 @@ public final class TileShape extends Drawable {
         drawn = true;
         boolean more = fade.step();
         Rect b = getBounds();
-        float r = Math.min(b.width(), b.height()) * OFF;
+        float r = Math.min(b.width(), b.height()) * (was + (corner - was) * fade.value());
         paint.setColor(Palette.alpha(Palette.blend(from, to, fade.value()), alpha / 255f));
         canvas.drawRoundRect(b.left, b.top, b.right, b.bottom, r, r, paint);
         if (more) invalidateSelf();

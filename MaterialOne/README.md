@@ -4,11 +4,178 @@ LSPosed module that gives One UI the Pixel (Material 3 Expressive) look. By Quin
 
 Built against SM-F971U, One UI 9.0 / Android 17, build F971USQS3AZIL.
 
-## What 0.32 covers
+## What 0.41.2 covers
 
-Colors, the notification shade and quick settings, notification cards, the media player, the volume panel, the power menu, the status bar, the lock screen, the home screen, the app drawer, the search bar under the dock, At a Glance, themed and round app icons, the navigation buttons, the Settings app, blur tint, Google Sans Flex, corners, switches, sliders,
+Colors, the notification shade and quick settings, notification cards, the media player, the volume panel, the power menu, the status bar, the lock screen and its clock, Always On Display's clock, the home screen, the app drawer, the search bar under the dock, At a Glance, themed and round app icons, the navigation buttons, the Settings app, blur tint, Google Sans Flex, corners, switches, sliders,
 progress bars and loaders, checkboxes, radio buttons, dialogs and pop-up menus, in Settings, SystemUI and One UI
-Home.
+Home. Also the fingerprint and PIN prompt that apps show, and the bar after a screenshot.
+
+New in 0.41.2:
+
+**No more flickering player on the inner screen.** It's now exactly as see-through as One UI's tiles in every frame. Before, it showed for a moment over the home screen when a finger touched
+the top of the screen, and faded while the notifications were scrolled.
+
+New in 0.41.1:
+
+**All of quick settings shows on the inner screen.** One UI cuts quick settings off where the notifications start. Side by side those start at the top, so the left half stayed empty until
+the next touch. **One player instead of two**: One UI's card among the notifications was hidden, but its list showed it again. The player on the left now comes in and fades with the tiles.
+
+New in 0.41:
+
+**The media player is laid out like a Pixel's**, in the shade and in the full panel: artwork over the whole card, the app's icon in the corner and where it plays
+opposite, title and artist with the play button next to them, and one row with back, the bar, forward and the app's own buttons. While a finger is on the bar, the times are where back and
+forward were. Colors come from the artwork, or from the wallpaper when there is none.
+
+**Two rows of four tiles above the notifications**, or up to four rows. Wide ones take two places and show their name, small ones take one. They're edited on One UI's own page, *Edit top quick settings*
+in Panel settings: a tap makes a tile wide or small, holding it moves it, and there's a minus to take it away and a list to add others. Tiles and
+order are One UI's own setting, so they stay with this module off. The full panel is edited as before.
+
+**Side by side on the inner screen.** With the phone open the usual way and *Together* on in One UI's Panel settings, quick settings and the player are on the left and the notifications on the right,
+at the same time. Pulling further brings the full panel to the middle.
+
+**The inner lock screen has a Pixel's places, too.** With nothing else there, the large clock is in the middle of the screen, with the date and the weather below it. With
+notifications it goes to the middle of the left half, and the cards get the right one, from the top. With the player open it's small in the corner. At a Glance is at the top left.
+With the phone on its side it's like the cover screen. With One UI's widgets on the inner lock screen, One UI's own layout stays.
+
+Each of the four can be turned off: *Laid out like a Pixel's*, *Two rows of tiles above notifications* and *Side by side on the inner screen* in the app, and the clock on the Lock screen page.
+
+New in 0.40:
+
+**Google's own numbers.** SystemUI, Pixel Launcher and the framework of a phone with Pixel software, and a recording of it with the same screen, were compared with this
+module part by part. Sizes, corners, colors, how see-through things are, and timings now are what they are there. All of it is numbers; no code or artwork
+was taken over.
+
+- *Color of the shade*: three layers over a short blur (34dp; One UI's goes three times as far and also darkens). Cards, tiles, header buttons, the app drawer
+  and folders follow. In dark mode the sheet is there over the lock screen, too, and cards on the lock screen are solid. *Exactly a Pixel's colors* turns this off: then
+  there's more of the wallpaper's color in everything, as before.
+- *Quick settings*: 16dp to the edges of the screen, tiles 72dp tall with 8dp between them. A tile that's on is a rounded square and one that's off a pill, whatever its
+  size, also in the compact row above the notifications. *Shape shows what's on* turns that off: then wide ones are always square and small ones always pills. Wi-Fi, Bluetooth, mobile data and Do not disturb fill only the box
+  behind their icon. The inner screen's narrow columns keep One UI's sizes.
+- *Notifications*: 40dp icons, 14sp text, the arrow in a small pill in the corner, 18dp between groups. Below them are three buttons: history (when Android keeps one),
+  "Clear all" and notification settings.
+- *PIN pad*: see-through keys in dark mode, a quicker press, and a number that grows with it. *Lock screen*: the carrier in the clock's weight.
+- *Status bar*: 16dp to the sides, the clock at 14sp. The large clock in quick settings is 36sp.
+- *Volume panel*: a slider of 254dp with a 4dp gap. *Media player*: a thinner wave and a taller handle.
+- *Home*: page dots in the wallpaper's color, and the long-press menu opens and closes with Google's motion.
+
+New in 0.39.1:
+
+**SystemUI starts again.** 0.39 looked at one of One UI's own switches while SystemUI was still loading. That class can't be looked at that early, and SystemUI doesn't
+start without it.
+
+**One crash is enough.** If SystemUI or One UI Home crashes within 90 seconds of starting and this module was involved, it sits out the next start right away. It used to try
+three times, and LSPosed switches every module off after two.
+
+**Restart waits when it has to.** LSPosed also counts it as a crash when SystemUI is restarted within its first minute. The button now waits until SystemUI has been running for
+90 seconds, and says so.
+
+New in 0.39:
+
+**The large clock, again.** "Large when there's room" stayed off once it had been switched off to try it, through every update after that. It starts on again for
+everybody. The Lock screen page now says how large the clock was the last time, and what was in its way if it was small.
+
+**Page dots between the apps and the dock.** One UI hides its own as long as the search bar is on. Now there are some: they come when you swipe, follow
+your finger, and go again shortly after, as on a Pixel. *Always show the page dots* keeps them. The dock is about 10dp lower, so there's as much room above the dots as below them,
+and as much from the dock to the search bar.
+
+**Animations, measured again** on two recordings of a Pixel at 120 frames a second:
+
+- *The shade*: first home goes out of focus, most of it in the first third of the way. Then the tiles are uncovered from the top edge down, and then
+  the notifications, the clock and the battery fade in, while the notifications slide to their place. All of it hangs on one edge that follows your finger.
+- *Unlocking to home*: everything fades in together in 440 ms, out of focus for the first 140, and grows the last eighth to its place.
+- *The power button* lights up the lock screen from where it is. Everything else that wakes the phone still does that from the bottom.
+- *Turning the screen off* starts a little later and then goes faster. This part runs inside Android itself, so it needs one restart of the phone.
+- *Home pages* that are let go of slowly take their time, 750 ms. Only thrown ones are faster than One UI's.
+
+New in 0.38:
+
+**The large clock is back.** One UI's row for notification icons is part of the lock screen even when there's nothing in it, and 0.37 took it for
+notifications. Now it counts only when there are icons to be seen in it.
+
+**All three of Samsung's notification styles work** (Settings, Lock screen, Notification style). With *Cards* the clock is small while there are any, and
+on Always On Display their icons are in a row below the date. With *Icons* and *Dot* the notifications are up in the status bar, so the clock stays
+large, on Always On Display, too.
+
+**Notification cards on the lock screen are the ones from the shade**: the same color, light or dark, with the same text colors. One UI makes them see-through there
+and picks black or white text by the wallpaper. In dark mode there's a little more color in them than in the shade, since the wallpaper behind them can be anything.
+
+**One style from thin to bold.** Round, Bold and Thin were the same font, so they're one style now, *Default*, with a slider for the thickness. If one of
+them was set, it looks the same as before. The slider works for every other style, too, also for Dots, Dial and Stripes, which had none.
+
+**More colors.** There are 19 fixed ones and three from the wallpaper, with two sliders: *Intensity*, from nearly gray to as strong as the screen can show it, and *Shade*, from dark to
+light. *Custom* is any color at all, by hand or by its code. It's used exactly as picked, only on Always On Display a very dark one is lighter, or it couldn't be seen.
+
+**What's playing is in At a Glance on the lock screen, too**, not only on Always On Display. It looked as if At a Glance went away with every song.
+
+New in 0.37:
+
+**The lock screen has fixed places on the cover screen, as on a Pixel.** There are four of them: the large clock in the middle, the small one in the
+corner when there are notifications, and both of these with At a Glance. The date and the weather are below the large clock and to the right of the
+small one, or below it where the time takes too much room. Notifications start where a Pixel has them. All of it was measured on pictures of a screen
+with exactly this size. It doesn't matter anymore which clock One UI has or where that was moved. The inner screen still goes by One UI's positions.
+
+**At a Glance is on the lock screen, with everything it has on the home screen**: events, timers and stopwatches, rides, deliveries, directions, scores,
+the flashlight, the battery, connected devices, Google's own cards, and what's playing on Always On Display. With more than one, a swipe to the side
+goes through them. A tap opens what it's about once the phone is unlocked, and so does one on the date, the weather or the alarm. A swipe in any other
+direction unlocks. Where notifications hide their content on the lock screen, an event is just "Event", and rides and the like stay away.
+
+**Twelve styles for the clock, and all of its options are in the app.** Besides Round, Bold, Thin and Wide there are Serif, Poster, Casual, Stripes, Dots,
+Shapes, Dial and Words. Color (from the wallpaper, white, or one of eight that stay), weight, size and At a Glance are on the Lock screen page, too, and all of it
+works right away, on both screens. Samsung's editor has nothing to do with the clock anymore. Wallpaper and style only keeps the row that leads to this page.
+
+The new styles are drawn for this module. The Pixel's own decorated ones are Google's artwork, so they aren't in here.
+
+New in 0.36:
+
+**A Lock screen page in the app**, the first one under Customize: a picture of the lock screen as it will be, the clock's four styles, the switch for
+the large one, the PIN pad and shortcuts, and turning the screen off. A style picked here is for every screen, whatever each of them had. A row
+goes straight to One UI's lock screen editor for colors, weight, date and weather, which needs root; without it, Wallpaper and style opens. The
+page shows what's really on the lock screen, also when that was picked in One UI's editor. "Status bar and navigation" is a page of its own now,
+and "Running now" is one line on the first page as long as all is well.
+
+**The large clock's switch is in Wallpaper and style, too**, in the clock's panel under "Style". It works right away, and turning it on shows the
+large clock in the preview for a moment. The first page of Wallpaper and style has a row that goes to Material One's Lock screen page.
+
+**One UI's other choices for the clock count now.** "Show date above clock" moves the date above the Pixel's clock, small or large; until now it was
+always below. One UI's second style has two rows, and so has the Pixel's small clock with it. The button for blurred digits is gone while a Pixel
+style is picked, since it never did anything for those. It comes back with One UI's own fonts.
+
+New in 0.35:
+
+**The clock's styles are in One UI's own Wallpaper and style.** Its lock screen editor has a row of clock fonts. Round, Bold, Thin and Wide are the
+first four in there, with the weight slider and all colors, and the preview is the Pixel's clock. One UI keeps the choice for each screen, as it does
+with its own fonts. All of those are still there, and picking one brings back One UI's clock, on that screen and on another one that has had the same
+font all along. Until a font is picked, a screen looks as before. The editor shows the small clock, because that's the one that can be moved and resized; the large one is always in the middle.
+
+For this, *Wallpaper and style* has to be ticked for Material One in LSPosed. The first page says so as long as it hasn't been seen, and until then
+the style is still picked in Material One. The clocks for two time zones and those with hands or pictures don't have these styles: on them, a
+Pixel tile is One UI's first font.
+
+New in 0.34:
+
+**The lock screen clock's color and weight come from One UI's own Wallpaper and style**, for each screen. Every color there works: the presets,
+the ones that run into each other, and one of your own. "Automatic" is your wallpaper's color, as before, and the date has the same one now. The
+weight slider makes the digits thinner or heavier; where One UI has it to begin with, they are what the style says. The switch for the clock's color
+in Material One is gone.
+
+**No second clock on the inner screen.** With "Blur" on for the clock in Wallpaper and style, One UI draws its digits and the date again, past the
+place where they were hidden. For the Pixel's clock the blur is off now.
+
+New in 0.33:
+
+**Lock screen clock.** The Pixel's digits take the place of One UI's digital clock, on the lock screen and on Always On Display, where they get
+thinner and paler. Two large rows in the middle when nothing is in the way, with the date and the notification icons below. When notifications,
+widgets or the open player need the space, it's one small row at the top. Four styles, large or always small; both change
+right away. Clocks with hands or pictures stay as they are.
+
+**Fingerprint and PIN prompt.** The sheet that apps show to check that it's you is solid and in your colors, with the app's icon above its name, a
+large title and a round fingerprint that turns into an exclamation mark when it isn't recognized. Only the look changes.
+
+**After a screenshot** there's a pill at the bottom left with Share and Edit by name, then One UI's other buttons, and the picture in a frame above
+it. Every button does what it did.
+
+The last two are apps of their own, *Biometrics* and *Samsung capture*, and have to be ticked for Material One in LSPosed. The first page says when
+one of them hasn't been seen yet. After that they need no restart: they only run when they're needed and get new settings by themselves.
 
 New in 0.32:
 
@@ -73,7 +240,7 @@ New in 0.27: four things in the animations that a recording of 0.26 showed.
 - *Closing an app* starts from a blurred home. It used to be sharp for the first few frames, before One UI's animation begins, and came back into
   focus so fast that you hardly saw it. That takes 300 ms now.
 
-New in 0.26: **Animations**, with their own switch under "Status bar, lock screen and navigation". The numbers are from recordings of a Pixel.
+New in 0.26: **Animations**, with their own switch under "Status bar and navigation". The numbers are from recordings of a Pixel.
 
 - *Opening an app*: the window follows Android's "emphasized" curve in 500 ms (as good as there after 200) instead of rushing off and crawling the
   last bit for 650. Home stays where it is at its own size, goes out of focus by 9dp and a quarter darker. One UI shrank it, faded it out and
@@ -334,7 +501,7 @@ and pushing icons out of the way counts as failed when one would end up in it (`
 item for another one in the same cells; items in the row get that answer too, and One UI's own `U` then finds and saves another place. The short
 names are only right for this One UI Home. If any of them looks different, none of this is hooked and there's no At a Glance.
 
-`Feed` runs in One UI Home and makes the cards. `Guest` holds another app's widget out of sight: `Weather` reads Samsung Weather's big widget by
+`Feed` runs in One UI Home and makes the cards. A second one runs in SystemUI for the lock screen, with `Feed.Lock` for what's different there. `Guest` holds another app's widget out of sight: `Weather` reads Samsung Weather's big widget by
 where things are in it, since it has no other way to share the weather, and `Google` gives the Google app's own widget a page when it has more in
 it than date and temperature. One UI Home may not read the calendar, but SystemUI may, so `Agenda` runs there and answers an ordered broadcast
 that only a holder of `BIND_APPWIDGET` can send. `GlanceProvider` in the app says which cards are on. Nothing is looked up while it can't be seen.
@@ -355,10 +522,10 @@ buttons, not the status bar.
   into a small resource table (`core/Table.java`) and laid over the app with Android's own `ResourcesLoader`.
 - Blur tints are see-through, which a table can't express as a palette reference, so they're written as plain colors
   and `ResourceHooks` swaps in a new table when the palette changes.
-- `hook/ShadeHooks.java` shows and recolors One UI's own layer behind the shade, in dark mode only while the phone is unlocked, fills
+- `hook/ShadeHooks.java` shows and recolors One UI's own layer behind the shade (in dark mode over the lock screen only with *Exactly a Pixel's colors*), fills
   notification cards, and sets the color behind tiles. One UI keeps control of fading, the lock screen, battery saver
-  and Reduce transparency. The LSPosed log says "shade background on screen" and "notification card filled" the first
-  time each one is really drawn.
+  and Reduce transparency. On the lock screen the cards' text would go by the wallpaper (`NotificationColorPicker.isNeedToInvert`), which is off, since
+  they are filled there, too. The LSPosed log says "shade background on screen" and "notification card filled" the first time each one is really drawn.
 - `hook/LightPanel.java` turns the shade's text and icons dark in light mode. One UI writes on its panel in white, and has no second color for
   light mode. Most of those whites are color resources and are in `core/Overrides.java` (`onPaper`). The class does the rest: the status icons at
   the top, views that read their color only once, and whites written into the Compose code. For those it knows which functions have one, and
@@ -371,6 +538,8 @@ buttons, not the status bar.
 - `draw/Sun.java` is the sun on the brightness bar, drawn along with the bar. One UI's own is an animation that keeps running without a color. In the
   full panel, brightness and volume are the same function, so a brightness bar is recognized by coming with that animation. While the sun moves from
   one part to the other, a Compose number that the bar reads is counted up, or Compose wouldn't draw it again.
+  Compose runs a function again with the values it was given, ours included, and marks that with the lowest bit of its second to last number. Anything that's added
+  rather than set has to look at that.
 - `hook/PanelSizes.java` sets the full panel's proportions by changing numbers One UI's grid works with: the cell's height,
   a one-cell tile's margins, and the width of icons in a tile box. Moving, resizing and folding still run One UI's own code.
   The tray of unused tiles keeps its size. The log says "quick panel rows" and "quick panel cell" with the numbers.
@@ -385,6 +554,12 @@ buttons, not the status bar.
 - `hook/LiveHooks.java` does live notifications. One UI builds them in its own process from its own layouts, so the buttons are found by id each
   time the content changes. The cloud of color comes from one method, which is skipped. The card's color is in `ShadeHooks.cardColor`. The circles
   are drawables swapped by name in `ResourceHooks`; two of them are Android's, not SystemUI's.
+- `draw/Player.java` is the media player, an ordinary view with Google's sizes. `hook/PlayerHooks.java` reads what One UI knows about the song (`MediaData`) and puts it in
+  both players: over the views of the one in the shade (`SecMediaControlPanel`), and as an `AndroidView` in the full panel's Compose one. Buttons call what One UI's would have.
+- `core/TopPlan.java` says which tiles are wide and where they go, `hook/TopTiles.java` lays out One UI's compact row that way, `draw/TopTile.java` draws them, and
+  `draw/TileEditor.java` is the editor that `hook/TopEditor.java` puts on One UI's page. Which ones are wide is one of the phone's settings, `materialone_wide_tiles`.
+- `hook/InnerShade.java` moves the two halves of the shade apart on the inner screen. One UI has one helper that moves both to where the finger is
+  (`SecTabletHorizontalPanelPositionHelper`), and that's where this comes in.
 - `hook/MediaHooks.java` redraws the progress bar, a view every player in SystemUI shares, and restyles the Compose
   buttons in quick settings and the ordinary ones in the older player. Lottie icons ignore color filters, so
   `draw/Tinted.java` filters a layer around them. `core/Tone.java` makes the pale tone from the color One UI picks from the artwork.
@@ -418,8 +593,13 @@ buttons, not the status bar.
   another background it paints the pill again and gives One UI the same description of the bar once more, which makes it tell Google's widget the new
   brightness and icon color. `hook/Glass.java` is Samsung's live blur, set up like the shade's. It doesn't fade with the view it's behind, so it's told
   how much of the bar can be seen before each frame.
+- `hook/SafetyStop.java` counts crashes and starts that didn't last. While a module loads there's no `Application` yet, so nothing may read a static field of an app's own class there
+  unless it's known to be harmless: a class that fails to start up stays broken until the process ends.
+- `hook/HomeDots.java` draws the page dots over the home screen, in the overlay of `WorkspaceContainer`, so there's no view of ours in it. It asks One UI's
+  `FastRecyclerView` how far it's scrolled, whether a finger is on it and which page is next. They go with the search bar's transparency and never show together with One UI's own. The
+  log says "page dots: ..." the first time.
 - `hook/DockHooks.java` swaps the dock and that bar. It's all or nothing: if one of the numbers can't be hooked, all of One UI's stay. One UI's
-  dock keeps every touch in its area, so touches on the bar's part of it are passed on. The log says "search bar at ..., dock at ...".
+  dock keeps every touch in its area, so touches on the bar's part of it are passed on. Some of the room above the bar goes to the top of the dock, for the page dots. The log says "search bar at ..., dock at ...".
 - `hook/EditHooks.java` dresses One UI Home's edit mode. The buttons' common class has a scrambled name, so it's found as the parent of one
   that doesn't. `draw/EditBar.java` is the background of One UI's own panel and wraps the row of buttons wherever it ends up. The log says
   "edit mode on screen" with the card's size.
@@ -440,6 +620,9 @@ buttons, not the status bar.
   since some of its cards are other apps' views, and `WorkspacePot.isTapVacantCellEvent` says no while a finger is on its words, or One UI's
   edit mode would open on top. Suggested apps ask `LauncherApps` for shortcuts, which only the default home app may do, and One UI Home is
   that. Hidden suggestions are kept in One UI Home's own storage. The screen with the cards can only be opened by apps that may hold widgets.
+- `core/Palette.java` also mixes Google's see-through layers (`mix`). Android 17 makes them from the palette by lightness (`withLStar`) and strength.
+- `hook/CardHooks.java` does what's inside a notification: icon, text sizes and the arrow, once One UI has filled it. Custom layouts stay as they are. It also turns One UI's row below
+  the notifications into three buttons. "Clear all" and settings are One UI's own, moved and repainted; only history is new.
 - `core/Palette.java` keeps the palette for each of Android's internal resource objects, which are replaced when the palette changes. Once a
   second at most it compares two colors with the real ones, in case that ever stops being true.
 - `hook/ResourceHooks.java` swaps artwork by hooking `ResourcesImpl.loadDrawable` and returning the drawables in `draw/`.
@@ -449,6 +632,32 @@ buttons, not the status bar.
 - `hook/PaletteOverlay.java` drops Samsung's per-app palette overlay in Settings so Material roles can win.
 - `hook/SafetyStop.java` turns the module off inside an app after 3 crashes in 5 minutes. In SystemUI and One UI Home
   it also counts 4 starts in a row that didn't last 20 seconds.
+- `hook/ClockHooks.java` finds One UI's lock screen. It comes from the Always On Display app, which SystemUI loads as a plugin, so its classes are only
+  there once `PluginFaceWidgetManager.onPluginConnected` has run.
+- `hook/LockPage.java` is the lock screen's clock, date and At a Glance. It's a layer in `keyguard_status_view`, right above One UI's clock container, which it hides but still
+  follows: before each frame it takes over its alpha, scale and distance from where it rests. So it fades, unlocks and moves against burn-in with One UI's.
+  Where everything goes is in `draw/LockPlan.java`. One UI computes where notifications and widgets start from the top of its clock and that clock's
+  height (`SecKeyguardClockPositionAlgorithm`), so `getTopMargin` gets whatever makes that come out at the right place. The animation in between is a
+  spring that has One UI look again on every frame (`positionClockAndNotifications`).
+  With cards, One UI has its row of icons on Always On Display in `common_notification_widget`. With icons or a dot the same view holds another
+  layout, one that goes over the status bar, and there are no cards.
+  One UI takes every finger that isn't on something of its own (`isInContentBounds`) as the start of unlocking. The date and the cards say they are
+  something. When a finger on them turns out to swipe up, its events go to `KeyguardTouchAnimator` from the first one on.
+  On the inner screen with cards, the notification list is moved to the right half with its `translationX`, and only while the lock screen is there.
+  `hook/InnerShade.java` starts from wherever the list is when the shade opens. `getMinStackScrollerPadding` gets the cards' start there, since it can be higher than the clock.
+- `hook/LockClock.java` is the inner screen with One UI's widgets on it: a view inside One UI's clock view. One UI's digits still get the time, but take no room and aren't seen. That
+  view is as large as the small clock, so what's below keeps its order, and the large one is drawn far outside of it. The date and the icons get an
+  animation matrix. Before each frame it looks for notifications, widgets and the player where the large one would be.
+- `draw/Face.java` is one look for the clock, small, large and on the way. `Digits` is the base of those with digits, and each digit moves by itself.
+  `Outlines` mixes a digit's weights point by point; the outlines are in `assets/clock*.bin`, made by `tools/clock.py` from Google Sans Flex, Fraunces, Big
+  Shoulders and Grandstander, all under the SIL Open Font License (`assets/fonts`). `draw/Ink.java` has the colors,
+  and `core/Tone.java` the math for the two sliders. `core/ClockLook.java` is everything that's set about the clock, as the app and SystemUI both read it.
+- `hook/PickerHooks.java` is Wallpaper and style (`com.samsung.android.app.dressroom`), and only adds a row to its first page, in the place of one that
+  this phone doesn't have.
+- `hook/PromptHooks.java` is the fingerprint and PIN prompt (`com.samsung.android.biometrics.app.setting`), `hook/ShotHooks.java` the bar after a
+  screenshot (`com.samsung.android.app.smartcapture`). Nobody can tell these two about new settings while they aren't running, so they ask Material
+  One's provider for them each time they start (`hook/Link.java`), and start over if that changed something: 20 seconds later at the earliest, never
+  with a window open, and never while Samsung capture has a service going, such as a screen recording.
 
 Because everything goes by resource name, other Samsung apps may work if you add them to the module's scope in LSPosed.
 
@@ -462,19 +671,21 @@ Because everything goes by resource name, other Samsung apps may work if you add
   never says that it's over, everything is cleared after 2.5 seconds. Once an app is in front it stays blurred, out of sight, until the way back
   begins: the screen's own stop and start tell when. If home comes back without an animation, or was never covered, it comes into focus by itself.
 - `hook/HomeReveal.java` is the entrance after unlocking. SystemUI calls One UI Home for that; the class that answers has no readable name, so it's
-  found by the interface it implements. One UI's own fade and springs still run and report that they're done, but the springs start at full size.
+  found by the interface it implements. One UI's own fade and springs still run and report that they're done, but the springs start at full size. Ours
+  is an animation matrix and a `RenderEffect` on the view with all of home, and a fade on its parts one by one, which costs less than fading the whole screen.
 - Scrolling the quick panel: the tiles are masked with a small gradient (`FadeMaskKt.fadingEdge`), and only the point where it stops being clear is
   moved, from 3/4 of the clock row's height to its end. It's recognized by One UI's own sums; a mask with other numbers is left alone.
 - `hook/SleepHooks.java` turns the screen off. Android's `ColorFade` takes a picture of the screen, lays it over everything and darkens it with a small
   program for the graphics chip, on One UI's clock of 320 ms. Only the text of that program is replaced (`ColorFade.loadShader`), and only for One
-  UI's own kind of fade; the picture, the timing and the moment the screen really goes off stay One UI's. The shape is that of SystemUI's
-  `LiftReveal`. If the program doesn't compile, or One UI's own looks different after an update, One UI's runs. `hook/SleepGuard.java` keeps a note in
+  UI's own kind of fade; the picture, the 320 ms and the moment the screen really goes off stay One UI's. The shape is that of SystemUI's
+  `LiftReveal`, and the first formula in it turns One UI's curve into a Pixel's, frame by frame within 1%. If the program doesn't compile, or One UI's own looks different after an update, One UI's runs. `hook/SleepGuard.java` keeps a note in
   `/data/system/materialone_screen_off` during the first tries: if Android went down twice while one was open, there's no third.
-- `hook/ShadeMotion.java` moves the shade. One UI's animator for it is told how far the panel is open and fades five groups of views; the same
-  views and the list of notifications get an animation matrix on top, so touches and layout don't know about it. The list stays put on the lock
-  screen and while a pop-up is on screen, because it's visible there before anything opens. The light on waking is Android's own `LiftReveal`,
-  which One UI still has, in place of Samsung's circle. The blur behind it keeps One UI's strength, times how far the panel is open; the
-  notifications' own transparency and size are changed in One UI's plan for them, right before it carries that out.
+- `hook/ShadeMotion.java` moves the shade. One UI's animator for it is told how far the panel is open and fades five groups of views. The edge between the
+  last of them and the notifications goes from the top of the screen to its place, in step with that number: tiles and sliders are cut off there with clip bounds,
+  the list of notifications hangs on it with an animation matrix, and the clock and the battery get a transparency of their own. So touches and layout don't know about
+  it. The curves are Android's `ShadeInterpolation`: blur and tint from it go in where One UI asks for its own (`SecPanelWindowBlurBinder.getInterpolation`). The list stays put on the lock
+  screen and while a pop-up is on screen, because it's visible there before anything opens; from the lock screen the tiles just come down. The light on waking is
+  Android's own `PowerButtonReveal` after the power button, on a Pixel's curve, and `LiftReveal` otherwise, both of which One UI still has, in place of Samsung's circle.
 - `hook/SideSwipe.java` is the way sideways between separate panels. One UI's `PanelTransitionAnimator.slide` gets how far along it is, and sets
   transparency and place of three views on the notifications' side; those get other numbers right after. Quick settings move and fade inside Compose, by
   one fraction. That's held at 0 on the way, and the view around them moves instead.
@@ -487,6 +698,7 @@ Needs JDK 17+ and an Android SDK with `platforms;android-37.0` and `build-tools;
 
 The key that signs the released app isn't included. `build.sh` makes a key of your own (`keystore.jks`) the first time. Android only installs
 updates signed with the same key, so uninstall the released app before you install a build of yours, and don't share that file.
+
 
 Google Sans Flex is included under the SIL Open Font License (see `assets/fonts`). Material Symbols and
 Material Icons are Google's, under the Apache License 2.0.

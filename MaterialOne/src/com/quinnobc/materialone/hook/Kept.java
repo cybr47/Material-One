@@ -1,6 +1,7 @@
 package com.quinnobc.materialone.hook;
 
 import com.quinnobc.materialone.core.Carry;
+import com.quinnobc.materialone.core.ClockLook;
 import com.quinnobc.materialone.core.Prefs;
 
 import java.io.File;
@@ -66,6 +67,8 @@ final class Kept {
     boolean getBoolean(String key, boolean or) { return bool(all, key, or); }
 
     int getInt(String key, int or) { return number(all, key, or); }
+
+    ClockLook clock() { return ClockLook.of(all); }
 
     static boolean bool(Map<String, ?> all, String key, boolean or) { return all.get(key) instanceof Boolean ? (Boolean) all.get(key) : or; }
 

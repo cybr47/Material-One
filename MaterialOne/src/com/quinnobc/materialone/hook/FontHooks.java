@@ -16,10 +16,15 @@ import de.robv.android.xposed.XposedHelpers;
 final class FontHooks {
     private FontHooks() {}
 
-    static void install(String modulePath) throws Exception {
+    /** What's in the module's own file. */
+    static AssetManager assets(String modulePath) throws Exception {
         AssetManager assets = AssetManager.class.getConstructor().newInstance();
         XposedHelpers.callMethod(assets, "addAssetPath", modulePath);
-        Typeface sans = Fonts.build(assets);
+        return assets;
+    }
+
+    static void install(String modulePath) throws Exception {
+        Typeface sans = Fonts.build(assets(modulePath));
         Fonts.use(sans);
         Map<Integer, Typeface> weights = new HashMap<>();
 
